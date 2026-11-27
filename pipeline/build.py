@@ -1,0 +1,309 @@
+"""Transforma as fontes brutas nas tabelas sites.parquet e municipios.parquet.
+
+Definicao de site: operadora + local (coordenada arredondada em 5 casas, ~1 m).
+Local fisico: a coordenada, independentemente da operadora.
+"""
+import json
+from pathlib import Path
+
+import duckdb
+
+from geo import distances, load_polygons
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW = ROOT / "data" / "raw"
+OUT = ROOT / "data" / "processed"
+
+# bit de cada geracao em geracoes_mask: permite os filtros "contem", "apenas" e "exata"
+BITS = {"2G": 1, "3G": 2, "4G": 4, "5G": 8}
+
+# coordenada fora desta caixa (Brasil e ilhas oceanicas) e descartada
+BBOX = {"lat_min": -34.0, "lat_max": 6.0, "lon_min": -74.5, "lon_max": -28.0}
+
+# acima disso (em metros) o site e sinalizado como fora do municipio declarado
+TOLERANCIA_MUNICIPIO_M = 500
+
+# distancia (em graus, ~1 km) a partir da qual coordenadas da mesma estacao sao sinalizadas
+LIMITE_DIVERGENCIA = 0.009
+
+STATIONS_SQL = f"""
+CREATE TABLE linhas AS
+SELECT DISTINCT
+    "Número Estação" AS estacao,
+    CASE "Empresa Estação"
+        WHEN 'UNIFIQUE TELECOMUNICACOES S/A' THEN 'UNIFIQUE'
+        WHEN 'IEZ! TELECOM' THEN 'IEZ'
+        ELSE "Empresa Estação"
+    END AS operadora,
+    round(try_cast("Latitude decimal" AS DOUBLE), 5) AS lat,
+    round(try_cast("Longitude decimal" AS DOUBLE), 5) AS lon,
+    "Geração" AS geracao,
+    try_cast("Faixa Estação" AS INTEGER) AS faixa,
+    "Tipo de Tecnologia 5G" AS tipo_5g,
+    CASE lower(trim("ClassInfraFisica"))
+        WHEN 'greenfield' THEN 'Greenfield'
+        WHEN 'greenfild' THEN 'Greenfield'
+        WHEN 'rooftop' THEN 'Rooftop'
+        WHEN 'indoor' THEN 'Indoor'
+        WHEN 'outdoor' THEN 'Outdoor'
+        ELSE trim("ClassInfraFisica")
+    END AS infra,
+    try_strptime("Data Primeiro Licenciamento", '%d/%m/%Y')::DATE AS primeiro_lic,
+    try_strptime("Data Licenciamento", '%d/%m/%Y')::DATE AS ultimo_lic,
+    "EnderecoEstacao" AS logradouro,
+    "EndNumero" AS numero,
+    "EndBairro" AS bairro,
+    "Código IBGE" AS codigo_ibge,
+    "Código Nacional" AS ddd
+FROM bruto;
+
+-- o municipio so vem preenchido em parte das linhas: propaga o mais frequente por estacao
+CREATE TABLE estacao_municipio AS
+SELECT estacao,
+       first(codigo_ibge ORDER BY n DESC, codigo_ibge) AS codigo_ibge,
+       count(*) > 1 AS municipio_divergente
+FROM (SELECT estacao, codigo_ibge, count(*) AS n FROM linhas
+      WHERE codigo_ibge IS NOT NULL GROUP BY ALL)
+GROUP BY estacao;
+
+-- uma coordenada por estacao: a mais frequente
+CREATE TABLE estacao_coordenada AS
+SELECT estacao,
+       first(lat ORDER BY n DESC, recente DESC NULLS LAST, lat, lon) AS lat,
+       first(lon ORDER BY n DESC, recente DESC NULLS LAST, lat, lon) AS lon,
+       greatest(max(lat) - min(lat), max(lon) - min(lon)) > {LIMITE_DIVERGENCIA} AS coord_divergente
+FROM (SELECT estacao, lat, lon, count(*) AS n, max(ultimo_lic) AS recente FROM linhas
+      WHERE lat BETWEEN {BBOX['lat_min']} AND {BBOX['lat_max']}
+        AND lon BETWEEN {BBOX['lon_min']} AND {BBOX['lon_max']}
+      GROUP BY ALL)
+GROUP BY estacao;
+"""
+
+MUNICIPIOS_SQL = """
+CREATE TABLE municipios AS
+WITH base AS (
+    SELECT id::VARCHAR AS codigo_ibge,
+           nome AS municipio,
+           "regiao-imediata"."regiao-intermediaria".UF.sigla AS uf,
+           "regiao-imediata"."regiao-intermediaria".UF.nome AS uf_nome,
+           "regiao-imediata"."regiao-intermediaria".UF.regiao.nome AS regiao,
+           "regiao-imediata"."regiao-intermediaria".nome AS regiao_intermediaria,
+           "regiao-imediata".nome AS regiao_imediata
+    FROM ibge_municipios
+),
+ddd AS (
+    SELECT codigo_ibge, first(ddd ORDER BY n DESC, ddd) AS ddd
+    FROM (SELECT codigo_ibge, ddd, count(*) AS n FROM linhas
+          WHERE codigo_ibge IS NOT NULL AND ddd IS NOT NULL GROUP BY ALL)
+    GROUP BY codigo_ibge
+)
+SELECT base.*, ddd.ddd, p.populacao, p.ano_populacao,
+       CASE WHEN p.populacao IS NOT NULL THEN
+           row_number() OVER (ORDER BY p.populacao DESC NULLS LAST, codigo_ibge) END AS rank_pop,
+       CASE WHEN p.populacao IS NOT NULL THEN
+           row_number() OVER (PARTITION BY uf ORDER BY p.populacao DESC NULLS LAST, codigo_ibge)
+       END AS rank_pop_uf
+FROM base
+LEFT JOIN ddd USING (codigo_ibge)
+LEFT JOIN populacao p USING (codigo_ibge);
+"""
+
+SITES_SQL = """
+CREATE TABLE estacoes AS
+SELECT l.estacao,
+       first(l.operadora ORDER BY l.operadora) AS operadora,
+       any_value(c.lat) AS lat,
+       any_value(c.lon) AS lon,
+       any_value(m.codigo_ibge) AS codigo_ibge,
+       any_value(c.coord_divergente) AS coord_divergente,
+       coalesce(any_value(m.municipio_divergente), false) AS municipio_divergente
+FROM linhas l
+JOIN estacao_coordenada c USING (estacao)
+LEFT JOIN estacao_municipio m USING (estacao)
+GROUP BY l.estacao;
+
+CREATE TABLE site_base AS
+SELECT operadora, lat, lon,
+       list(estacao ORDER BY estacao) AS estacoes,
+       count(*)::INTEGER AS n_estacoes,
+       mode(codigo_ibge) AS codigo_ibge,
+       bool_or(coord_divergente) AS coord_divergente,
+       bool_or(municipio_divergente) OR count(DISTINCT codigo_ibge) > 1 AS municipio_divergente
+FROM estacoes
+GROUP BY operadora, lat, lon;
+
+-- atributos de todas as linhas das estacoes do site
+CREATE TABLE site_atributos AS
+SELECT e.operadora, e.lat, e.lon,
+       coalesce(bool_or(l.geracao = '2G'), false) AS tem_2g,
+       coalesce(bool_or(l.geracao = '3G'), false) AS tem_3g,
+       coalesce(bool_or(l.geracao = '4G'), false) AS tem_4g,
+       coalesce(bool_or(l.geracao = '5G'), false) AS tem_5g,
+       coalesce(list_sort(list(DISTINCT l.faixa) FILTER (l.faixa IS NOT NULL)), []) AS faixas_mhz,
+       coalesce(list_sort(list(DISTINCT l.geracao || ':' || l.faixa)
+           FILTER (l.geracao IS NOT NULL AND l.faixa IS NOT NULL)), []) AS geracao_faixa,
+       coalesce(list_sort(list(DISTINCT l.tipo_5g) FILTER (l.tipo_5g IS NOT NULL)), []) AS tipos_5g,
+       coalesce(list_sort(list(DISTINCT l.infra) FILTER (l.infra IS NOT NULL)), []) AS infraestrutura,
+       min(l.primeiro_lic) AS primeiro_licenciamento,
+       max(l.ultimo_lic) AS ultimo_licenciamento,
+       min(concat_ws(', ', l.logradouro, l.numero, l.bairro)) AS endereco
+FROM estacoes e
+JOIN linhas l USING (estacao)
+GROUP BY e.operadora, e.lat, e.lon;
+"""
+
+
+def _final_sites_sql():
+    mask = " + ".join(f"CASE WHEN a.tem_{g.lower()} THEN {bit} ELSE 0 END" for g, bit in BITS.items())
+    label = ", ".join(f"CASE WHEN a.tem_{g.lower()} THEN '{g}' END" for g in BITS)
+    return f"""
+    CREATE TABLE sites AS
+    SELECT md5(concat_ws('|', b.operadora, b.lat, b.lon))[:16] AS site_id,
+           md5(concat_ws('|', b.lat, b.lon))[:16] AS local_id,
+           b.operadora,
+           b.lat, b.lon,
+           b.codigo_ibge, m.municipio, m.uf, m.regiao, m.ddd, m.populacao, m.rank_pop, m.rank_pop_uf,
+           a.tem_2g, a.tem_3g, a.tem_4g, a.tem_5g,
+           ({mask})::UTINYINT AS geracoes_mask,
+           concat_ws('+', {label}) AS geracoes,
+           a.faixas_mhz, a.geracao_faixa, a.tipos_5g, a.infraestrutura,
+           a.primeiro_licenciamento, a.ultimo_licenciamento, a.endereco,
+           b.estacoes, b.n_estacoes,
+           count(*) OVER (PARTITION BY b.lat, b.lon)::INTEGER AS operadoras_no_local,
+           b.coord_divergente, b.municipio_divergente
+    FROM site_base b
+    JOIN site_atributos a USING (operadora, lat, lon)
+    LEFT JOIN municipios m USING (codigo_ibge)
+    ORDER BY m.uf, b.codigo_ibge, b.operadora, b.lat, b.lon;
+    """
+
+
+def _load_population(con, path):
+    series = json.loads(Path(path).read_text(encoding="utf-8"))[0]["resultados"][0]["series"]
+    rows = []
+    for item in series:
+        (year, value), = item["serie"].items()
+        # o IBGE usa "-", "..." etc. para valores ausentes
+        rows.append((item["localidade"]["id"], int(value) if value.isdigit() else None, int(year)))
+    con.execute("CREATE TABLE populacao (codigo_ibge VARCHAR, populacao BIGINT, ano_populacao INTEGER)")
+    con.executemany("INSERT INTO populacao VALUES (?, ?, ?)", rows)
+
+
+def _check_municipality(con, mesh):
+    """Acrescenta a distancia ate o municipio declarado; fica nula sem a malha."""
+    con.execute("ALTER TABLE sites ADD COLUMN metros_fora_municipio INTEGER")
+    con.execute("ALTER TABLE sites ADD COLUMN fora_do_municipio BOOLEAN")
+    if not mesh.exists():
+        return
+    rows = con.execute("SELECT site_id, codigo_ibge, lat, lon FROM sites").fetchall()
+    con.execute("CREATE TABLE distancia (site_id VARCHAR, metros INTEGER)")
+    found = [(s, round(m)) for s, m in distances(rows, load_polygons(mesh)) if m is not None]
+    # insercao em bloco via JSON: executemany seria lento para 100 mil linhas
+    payload = json.dumps([{"site_id": s, "metros": m} for s, m in found])
+    con.execute("INSERT INTO distancia SELECT r.site_id, r.metros FROM (SELECT unnest(from_json(?, "
+                "'[{\"site_id\":\"VARCHAR\",\"metros\":\"INTEGER\"}]')) AS r)", [payload])
+    con.execute(f"""
+        UPDATE sites SET metros_fora_municipio = d.metros,
+                         fora_do_municipio = d.metros > {TOLERANCIA_MUNICIPIO_M}
+        FROM distancia d WHERE d.site_id = sites.site_id""")
+
+
+def _dicts(con, sql):
+    cursor = con.execute(sql)
+    names = [d[0] for d in cursor.description]
+    return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+
+def _quality_report(con):
+    def one(sql):
+        return con.execute(sql).fetchone()[0]
+
+    return {
+        "linhas_brutas": one("SELECT count(*) FROM bruto"),
+        "estacoes": one("SELECT count(DISTINCT estacao) FROM linhas"),
+        "estacoes_sem_coordenada_valida": one(
+            "SELECT count(DISTINCT estacao) FROM linhas "
+            "WHERE estacao NOT IN (SELECT estacao FROM estacao_coordenada)"),
+        "sites": one("SELECT count(*) FROM sites"),
+        "locais_fisicos": one("SELECT count(DISTINCT local_id) FROM sites"),
+        "locais_compartilhados": one(
+            "SELECT count(DISTINCT local_id) FROM sites WHERE operadoras_no_local > 1"),
+        "sites_sem_municipio": one("SELECT count(*) FROM sites WHERE municipio IS NULL"),
+        "sites_sem_geracao": one("SELECT count(*) FROM sites WHERE geracoes_mask = 0"),
+        "sites_sem_infraestrutura": one("SELECT count(*) FROM sites WHERE len(infraestrutura) = 0"),
+        "sites_coordenada_divergente": one("SELECT count(*) FROM sites WHERE coord_divergente"),
+        "sites_municipio_divergente": one("SELECT count(*) FROM sites WHERE municipio_divergente"),
+        "sites_fora_do_municipio": one("SELECT count(*) FROM sites WHERE fora_do_municipio"),
+        "sites_sem_conferencia_municipio": one(
+            "SELECT count(*) FROM sites WHERE fora_do_municipio IS NULL"),
+        "municipios_ibge": one("SELECT count(*) FROM municipios"),
+        "municipios_sem_populacao": one("SELECT count(*) FROM municipios WHERE populacao IS NULL"),
+        "municipios_sem_site": one(
+            "SELECT count(*) FROM municipios ANTI JOIN sites USING (codigo_ibge)"),
+        "por_operadora": _dicts(con, """
+            SELECT operadora, sum(n_estacoes)::BIGINT AS estacoes, count(*) AS sites,
+                   count(*) FILTER (tem_5g) AS sites_5g,
+                   count(DISTINCT codigo_ibge) AS municipios
+            FROM sites GROUP BY operadora ORDER BY sites DESC, operadora"""),
+        "por_combinacao": _dicts(con, """
+            SELECT geracoes, count(*) AS sites FROM sites
+            GROUP BY geracoes ORDER BY sites DESC, geracoes"""),
+    }
+
+
+def _validate(report, min_stations, max_missing):
+    problems = []
+    if report["estacoes"] < min_stations:
+        problems.append(f"apenas {report['estacoes']} estacoes (minimo {min_stations})")
+    if report["sites_sem_municipio"] > max_missing * report["sites"]:
+        problems.append(f"{report['sites_sem_municipio']} sites sem municipio")
+    if report["estacoes_sem_coordenada_valida"] > max_missing * report["estacoes"]:
+        problems.append(f"{report['estacoes_sem_coordenada_valida']} estacoes sem coordenada")
+    if report["municipios_sem_populacao"] > max_missing * report["municipios_ibge"]:
+        problems.append(f"{report['municipios_sem_populacao']} municipios sem populacao")
+    if problems:
+        raise ValueError("validacao falhou: " + "; ".join(problems))
+
+
+def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
+    raw, out = Path(raw), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    csv_path = (raw / "Estacoes_SMP.csv").as_posix().replace("'", "''")
+    con.execute(
+        f"CREATE VIEW bruto AS SELECT * FROM read_csv('{csv_path}', "
+        "delim=';', header=true, quote='\"', all_varchar=true)")
+    ibge_path = (raw / "municipios.json").as_posix().replace("'", "''")
+    # sample_size=-1: o esquema e inferido lendo todos os municipios
+    con.execute(
+        f"CREATE TABLE ibge_municipios AS SELECT * FROM read_json('{ibge_path}', "
+        "format='array', sample_size=-1)")
+    _load_population(con, raw / "populacao.json")
+
+    con.execute(STATIONS_SQL)
+    con.execute(MUNICIPIOS_SQL)
+    con.execute(SITES_SQL)
+    con.execute(_final_sites_sql())
+    _check_municipality(con, raw / "malha_conferencia.geojson")
+
+    report = _quality_report(con)
+    manifest = raw / "manifest.json"
+    if manifest.exists():
+        report["fonte_anatel"] = json.loads(manifest.read_text()).get("anatel")
+    _validate(report, min_stations, max_missing)
+
+    # grava em arquivo temporario para nao deixar saida pela metade
+    for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge")):
+        partial = out / f"{table}.parquet.part"
+        target = partial.as_posix().replace("'", "''")
+        con.execute(f"COPY (SELECT * FROM {table} ORDER BY {order}) TO '{target}' "
+                    "(FORMAT parquet, COMPRESSION zstd)")
+        partial.replace(out / f"{table}.parquet")
+    (out / "qualidade.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    con.close()
+    return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(build(), indent=2, ensure_ascii=False, default=str))

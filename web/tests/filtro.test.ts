@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  FILTROS_INICIAIS,
+  agregar,
+  atendeTecnologia,
+  classeDe,
+  limitesDeClasse,
+  rotulosDasClasses,
+  valorDaMetrica,
+  type Municipio,
+  type Sites,
+} from "../lib/filtro.ts";
+
+const municipios: Municipio[] = [
+  { codigo: "3550308", nome: "São Paulo", uf: "SP", regiao: "Sudeste", populacao: 1000, rank: 1, rankUf: 1 },
+  { codigo: "3509502", nome: "Campinas", uf: "SP", regiao: "Sudeste", populacao: 500, rank: 3, rankUf: 2 },
+  { codigo: "2927408", nome: "Salvador", uf: "BA", regiao: "Nordeste", populacao: 800, rank: 2, rankUf: 1 },
+];
+
+// operadoras 0 e 1; os dois primeiros sites dividem o mesmo local
+const sites: Sites = {
+  lat: [0, 0, 1, 2],
+  lon: [0, 0, 1, 2],
+  op: [0, 1, 0, 1],
+  mask: [4, 12, 8, 6],
+  mun: [0, 0, 1, 2],
+  local: [0, 0, 1, 2],
+};
+
+const rodar = (mudancas: Partial<typeof FILTROS_INICIAIS> = {}) =>
+  agregar(sites, municipios, 2, { ...FILTROS_INICIAIS, ...mudancas });
+
+test("modos de tecnologia", () => {
+  const contar = (geracoes: number, modo: "contem" | "somente" | "sem") =>
+    sites.mask.filter((m) => atendeTecnologia(m, geracoes, modo)).length;
+  assert.equal(contar(4, "contem"), 3);
+  assert.equal(contar(4, "somente"), 1);
+  assert.equal(contar(12, "somente"), 1);
+  assert.equal(contar(12, "contem"), 1);
+  assert.equal(contar(8, "sem"), 2);
+  assert.equal(contar(0, "somente"), 4);
+});
+
+test("sem filtros conta sites e locais fisicos", () => {
+  const r = rodar();
+  assert.equal(r.total, 4);
+  assert.equal(r.locais, 3);
+  assert.equal(r.com5g, 2);
+  assert.deepEqual(r.porOperadora, [2, 2]);
+});
+
+test("filtro de operadora nao zera a contagem das demais", () => {
+  const r = rodar({ operadoras: [0] });
+  assert.equal(r.total, 2);
+  assert.deepEqual(r.porOperadora, [2, 2]);
+});
+
+test("Top N nacional e por UF", () => {
+  assert.equal(rodar({ topN: 2 }).total, 3);
+  assert.equal(rodar({ topN: 1, topEscopo: "uf" }).total, 3);
+  assert.equal(rodar({ topN: 1 }).municipiosNoFiltro, 1);
+});
+
+test("base ignora tecnologia e alimenta a participacao", () => {
+  const sp = rodar({ uf: "SP", geracoes: 8 }).porUf.get("SP")!;
+  assert.deepEqual(sp, { recorte: 2, base: 3, populacao: 1500 });
+  assert.equal(valorDaMetrica(sp, "participacao"), 2 / 3);
+  assert.equal(valorDaMetrica(sp, "habitantes"), 750);
+});
+
+test("area sem site no recorte", () => {
+  const salvador = rodar({ geracoes: 8 }).porMunicipio.get("2927408")!;
+  assert.equal(valorDaMetrica(salvador, "sites"), null);
+  assert.equal(valorDaMetrica(salvador, "participacao"), 0);
+});
+
+test("classes por quantil", () => {
+  const limites = limitesDeClasse([1, 1, 1, 1, 2, 3, 4, 5, 6, 100]);
+  assert.deepEqual(limites, [1, 3, 5, 100]);
+  assert.equal(classeDe(1, limites), 0);
+  assert.equal(classeDe(4, limites), 2);
+  assert.equal(classeDe(100, limites), 3);
+});
+
+test("rotulos da legenda", () => {
+  assert.deepEqual(rotulosDasClasses([3, 4, 9], String, true), ["até 3", "4", "5 a 9"]);
+  assert.deepEqual(rotulosDasClasses([0.5, 1], String, false), ["até 0.5", "acima de 0.5 até 1"]);
+});

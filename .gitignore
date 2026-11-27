@@ -1,0 +1,13 @@
+.venv/
+data/
+__pycache__/
+.pytest_cache/
+.next/
+out/
+node_modules/
+public/data/
+public/maplibre/
+next-env.d.ts
+*.tsbuildinfo
+web/public/maplibre/
+web/public/data/

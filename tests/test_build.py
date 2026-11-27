@@ -1,0 +1,118 @@
+import csv
+import json
+import sys
+from pathlib import Path
+
+import duckdb
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
+from build import build  # noqa: E402
+
+COLUMNS = [
+    "Número Estação", "Empresa Estação", "Latitude decimal", "Longitude decimal", "Geração",
+    "Faixa Estação", "Tipo de Tecnologia 5G", "ClassInfraFisica", "Data Primeiro Licenciamento",
+    "Data Licenciamento", "EnderecoEstacao", "EndNumero", "EndBairro", "Código IBGE",
+    "Código Nacional",
+]
+
+
+def line(station, operator="VIVO", lat="-23.5", lon="-46.6", gen="4G", band="1800", infra="",
+         first="01/02/2015", ibge="", ddd=""):
+    return [station, operator, lat, lon, gen, band, "", infra, first, "01/03/2024",
+            "RUA A", "1", "CENTRO", ibge, ddd]
+
+
+def city(code, name):
+    uf = {"sigla": "SP", "nome": "São Paulo", "regiao": {"nome": "Sudeste"}}
+    return {"id": code, "nome": name,
+            "regiao-imediata": {"nome": name, "regiao-intermediaria": {"nome": name, "UF": uf}}}
+
+
+def write_raw(path, lines):
+    with (path / "Estacoes_SMP.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f, delimiter=";")
+        writer.writerow(COLUMNS)
+        writer.writerows(lines)
+    (path / "municipios.json").write_text(
+        json.dumps([city(3550308, "São Paulo"), city(3509502, "Campinas"), city(3500105, "Adamantina")]),
+        encoding="utf-8")
+    series = [{"localidade": {"id": code}, "serie": {"2026": pop}}
+              for code, pop in (("3550308", "11000000"), ("3509502", "1100000"), ("3500105", "35000"))]
+    (path / "populacao.json").write_text(json.dumps([{"resultados": [{"series": series}]}]))
+
+
+@pytest.fixture
+def result(tmp_path):
+    write_raw(tmp_path, [
+        # estacao 1: linha duplicada, municipio so em uma linha
+        line("1", ibge="3550308", ddd="11", infra="Greenfild"),
+        line("1", ibge="3550308", ddd="11", infra="Greenfild"),
+        line("1", gen="5G", band="3500", first="05/06/2023"),
+        # estacao 2: mesma operadora e local da 1 -> mesmo site
+        line("2", gen="2G", band="900", ibge="3550308"),
+        # estacao 3: outra operadora no mesmo local -> outro site, mesmo local fisico
+        line("3", operator="TIM", ibge="3550308"),
+        # estacao 4: duas coordenadas, vence a mais frequente
+        line("4", lat="-22.9", lon="-47.0", ibge="3509502"),
+        line("4", lat="-22.9", lon="-47.0", gen="3G", ibge="3509502"),
+        line("4", lat="-21.0", lon="-47.0", ibge="3509502"),
+        # estacao 5: coordenada fora do Brasil
+        line("5", lat="0", lon="0", ibge="3509502"),
+    ])
+    report = build(tmp_path, tmp_path / "out", min_stations=1, max_missing=0.5)
+    con = duckdb.connect()
+    for table in ("sites", "municipios"):
+        path = (tmp_path / "out" / f"{table}.parquet").as_posix()
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
+    return report, con
+
+
+def test_site_is_operator_plus_location(result):
+    report, con = result
+    assert report["sites"] == 3
+    assert report["locais_fisicos"] == 2
+    assert report["locais_compartilhados"] == 1
+    row = con.execute(
+        "SELECT estacoes, geracoes, geracoes_mask, operadoras_no_local, faixas_mhz, infraestrutura "
+        "FROM sites WHERE operadora = 'VIVO' AND codigo_ibge = '3550308'").fetchone()
+    assert row == (["1", "2"], "2G+4G+5G", 13, 2, [900, 1800, 3500], ["Greenfield"])
+
+
+def test_station_uses_most_frequent_coordinate_and_flags_divergence(result):
+    _, con = result
+    assert con.execute(
+        "SELECT lat, lon, coord_divergente, geracoes FROM sites WHERE codigo_ibge = '3509502'"
+    ).fetchall() == [(-22.9, -47.0, True, "3G+4G")]
+
+
+def test_invalid_coordinate_is_counted_not_published(result):
+    report, _ = result
+    assert report["estacoes"] == 5
+    assert report["estacoes_sem_coordenada_valida"] == 1
+
+
+def test_technology_filter_modes(result):
+    _, con = result
+
+    def count(where):
+        return con.execute(f"SELECT count(*) FROM sites WHERE {where}").fetchone()[0]
+
+    assert count("geracoes_mask & 4 <> 0") == 3   # contem 4G
+    assert count("geracoes_mask = 4") == 1        # apenas 4G
+    assert count("geracoes_mask = 6") == 1        # exatamente 3G+4G
+    assert count("geracoes_mask & 8 = 0") == 2    # sem 5G
+
+
+def test_population_ranking_and_cities_without_sites(result):
+    report, con = result
+    assert con.execute("SELECT municipio, rank_pop, ddd FROM municipios ORDER BY rank_pop").fetchall() == [
+        ("São Paulo", 1, "11"), ("Campinas", 2, None), ("Adamantina", 3, None)]
+    assert report["municipios_sem_site"] == 1
+
+
+def test_validation_blocks_output(tmp_path):
+    write_raw(tmp_path, [line("1", ibge="3550308")])
+    with pytest.raises(ValueError, match="validacao falhou"):
+        build(tmp_path, tmp_path / "out", min_stations=10)
+    assert not (tmp_path / "out" / "sites.parquet").exists()

@@ -1,0 +1,197 @@
+:root {
+  color-scheme: light;
+  --superficie: #fcfcfb;
+  --plano: #f2f2ef;
+  --tinta: #0b0b0b;
+  --tinta-2: #52514e;
+  --linha: #e1e0d9;
+  --destaque: #1c5cab;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plano);
+  color: var(--tinta);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, select, input[type="search"], input[type="number"] {
+  background: var(--superficie);
+  border: 1px solid #c3c2b7;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+button { cursor: pointer; }
+button[aria-pressed="true"] { background: var(--destaque); border-color: var(--destaque); color: #fff; }
+:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+
+.carregando { padding: 40px; }
+
+.app {
+  display: grid;
+  grid-template: "topo topo" auto "filtros centro" 1fr / 300px 1fr;
+  height: 100dvh;
+}
+.topo {
+  grid-area: topo;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 10px 16px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linha);
+}
+.topo h1 { font-size: 18px; }
+.topo p, .ajuda, small { color: var(--tinta-2); font-size: 12px; }
+
+.filtros { grid-area: filtros; overflow-y: auto; padding: 12px 16px; background: var(--superficie); border-right: 1px solid var(--linha); }
+fieldset { border: 0; border-bottom: 1px solid var(--linha); margin: 0 0 12px; padding: 0 0 12px; min-width: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
+.grupo { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.campo { display: grid; gap: 3px; margin-top: 8px; color: var(--tinta-2); font-size: 12px; }
+.campo select, .campo input { width: 100%; font-size: 14px; color: var(--tinta); }
+.operadoras { list-style: none; margin: 0 0 6px; padding: 0; }
+.operadoras label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+.operadoras .nome { flex: 1; }
+.numero { font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.marca { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+.limpar { width: 100%; }
+.busca { display: flex; gap: 4px; }
+.busca input { flex: 1; min-width: 0; }
+
+.centro { grid-area: centro; display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0; min-height: 0; }
+.indicadores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; }
+.indicadores div { background: var(--superficie); border: 1px solid var(--linha); border-radius: 8px; padding: 8px 12px; }
+.indicadores dt { color: var(--tinta-2); font-size: 12px; }
+.indicadores dd { margin: 0; font-size: 24px; font-weight: 600; }
+.barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.barra .grupo { margin: 0; }
+.seletores { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.area-mapa { position: relative; flex: 1; min-height: 320px; border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
+/* o seletor composto vence o position: relative que o MapLibre aplica ao recipiente */
+.mapa, .mapa .mapa-tela { position: absolute; inset: 0; }
+.legenda {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: grid;
+  gap: 3px;
+  max-width: 260px;
+  padding: 8px 10px;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.legenda span { display: flex; align-items: center; gap: 6px; }
+.legenda i { width: 12px; height: 12px; border-radius: 3px; }
+.aviso { position: absolute; top: 10px; left: 10px; right: 60px; width: fit-content; padding: 8px 12px; background: #fff4d6; border: 1px solid #fab219; border-radius: 8px; }
+
+.dica { display: grid; }
+.dica strong { font-size: 15px; }
+.dica span { color: var(--tinta-2); }
+
+.detalhe {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 100%);
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--superficie);
+  border-left: 1px solid var(--linha);
+  z-index: 3;
+}
+.detalhe header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.detalhe h2 { font-size: 15px; }
+.detalhe h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.detalhe article { border-top: 1px solid var(--linha); margin-top: 10px; padding-top: 10px; }
+.detalhe dl { margin: 6px 0 0; }
+.detalhe dt { color: var(--tinta-2); font-size: 12px; }
+.detalhe dd { margin: 0 0 5px; overflow-wrap: anywhere; }
+
+.tabela { background: var(--superficie); border: 1px solid var(--linha); border-radius: 8px; padding: 6px 12px; max-height: 40%; overflow-y: auto; flex: none; }
+.tabela summary { cursor: pointer; }
+.tabela table { width: 100%; border-collapse: collapse; }
+.tabela th, .tabela td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--linha); font-variant-numeric: tabular-nums; }
+.tabela th:first-child, .tabela td:first-child { text-align: left; }
+.tabela td button { border: 0; padding: 0; background: none; color: var(--destaque); }
+
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.acoes span { color: var(--tinta-2); font-size: 12px; }
+button:disabled { cursor: default; opacity: 0.55; }
+
+.abas { display: flex; gap: 4px; border-bottom: 1px solid var(--linha); }
+.abas button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 5px 12px; }
+.abas button[aria-current="page"] { border-bottom-color: var(--destaque); font-weight: 600; }
+
+.vistas { position: relative; flex: 1; min-height: 320px; }
+.vista-mapa, .relatorio { position: absolute; inset: 0; }
+.vista-mapa { display: flex; flex-direction: column; gap: 8px; }
+.vista-mapa.oculta { visibility: hidden; }
+
+/* fundo opaco e acima do mapa: os creditos do MapLibre ignoram o visibility do recipiente */
+.relatorio { overflow: auto; z-index: 5; background: var(--plano); }
+.relatorio .celula-barra, .relatorio .celula-divisao { text-align: left; }
+.relatorio section { background: var(--superficie); border: 1px solid var(--linha); border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; overflow-x: auto; }
+.relatorio h2 { font-size: 15px; }
+.relatorio p { margin-bottom: 8px; }
+.relatorio table { width: 100%; border-collapse: collapse; }
+.relatorio th, .relatorio td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--linha); font-variant-numeric: tabular-nums; }
+.relatorio th { color: var(--tinta-2); font-size: 12px; font-weight: 600; }
+.relatorio th:first-child, .relatorio td:first-child { text-align: left; }
+.relatorio th.texto, .relatorio td.texto { text-align: left; }
+.relatorio tr.destacada td { background: #e8f0fb; font-weight: 600; }
+.relatorio section > button { margin-top: 8px; }
+.ligacao { border: 0; padding: 0; background: none; color: var(--destaque); text-align: left; }
+.relatorio .celula-barra { width: 40%; min-width: 180px; white-space: nowrap; }
+.trilho { display: inline-block; width: calc(100% - 64px); height: 12px; margin-right: 8px; vertical-align: middle; }
+.preenchimento { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.relatorio .celula-divisao { width: 45%; min-width: 180px; }
+.divisao { display: flex; gap: 2px; height: 14px; }
+.divisao span { flex-basis: 0; min-width: 2px; }
+.chaves { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; }
+.chaves span { display: flex; align-items: center; gap: 6px; }
+.chaves i { width: 12px; height: 12px; border-radius: 3px; }
+
+.topo .abas { border-bottom: 0; align-self: center; }
+/* o painel sai da tela sem perder o tamanho, para o mapa manter a posicao */
+.app { position: relative; }
+.app.em-sobre { overflow: hidden; }
+.app.em-sobre > .filtros, .app.em-sobre > .centro { position: absolute; left: -200vw; width: 100%; height: 100%; visibility: hidden; }
+.relatorio.sobre { position: static; grid-area: 2 / 1 / -1 / -1; min-height: 0; padding: 12px max(12px, calc((100% - 900px) / 2)); }
+.sobre h3 { font-size: 14px; margin: 14px 0 6px; }
+.sobre ul, .sobre ol { margin: 0 0 8px; padding-left: 20px; }
+.sobre li { margin-bottom: 4px; }
+.sobre dt { font-weight: 600; }
+.sobre dd { margin: 0 0 8px; }
+.sobre a { color: var(--destaque); }
+
+.legenda b { display: flex; justify-content: center; }
+.legenda i.circulo { border-radius: 50%; opacity: 0.65; }
+
+/* mapas por operadora, sobre o mapa interativo */
+.multiplos { position: absolute; inset: 0; z-index: 4; overflow: auto; padding: 10px 14px; background: var(--superficie); }
+.multiplos .chaves { align-items: center; margin-bottom: 8px; }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.multiplos figure { margin: 0; min-width: 0; }
+.multiplos figcaption { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.multiplos svg { display: block; width: 100%; max-height: 62vh; }
+.multiplos path { stroke: #ffffff; stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+.multiplos path.clicavel { cursor: pointer; }
+.multiplos path:hover { stroke: #0b0b0b; stroke-width: 1.5; }
+
+@media (max-width: 800px) {
+  .app { grid-template: "topo" auto "centro" auto "filtros" auto / 100%; height: auto; }
+  .centro { height: 85dvh; }
+  .indicadores { grid-template-columns: repeat(2, 1fr); }
+  .indicadores dd { font-size: 19px; }
+  .filtros { overflow: visible; border-right: 0; }
+  /* no celular a legenda sobe, para nao disputar espaco com os creditos do mapa */
+  .legenda { top: 8px; bottom: auto; padding: 6px 8px; gap: 1px; font-size: 11px; }
+}

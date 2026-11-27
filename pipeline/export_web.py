@@ -1,0 +1,142 @@
+"""Converte data/processed em arquivos leves para a aplicacao web (web/public/data)."""
+import json
+import shutil
+from pathlib import Path
+
+import duckdb
+
+from cobertura import TECHNOLOGIES
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW = ROOT / "data" / "raw"
+PROCESSED = ROOT / "data" / "processed"
+WEB = ROOT / "web" / "public" / "data"
+
+# a posicao do site nas listas e a mesma em sites.json e nos arquivos de detalhe da UF
+SITE_ORDER = "uf, codigo_ibge, operadora, lat, lon, site_id"
+
+
+def _write(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def export_coverage(con, processed, out, city_codes):
+    """Matrizes [tecnologia][operadora][municipio], na ordem de municipios.json.
+
+    Percentuais viram inteiros de 0 a 10000; municipio sem dado fica nulo.
+    """
+    path = (processed / "cobertura.parquet").as_posix().replace("'", "''")
+    rows = con.execute(
+        "SELECT codigo_ibge, operadora, tecnologia, periodo, moradores_cobertos, area_coberta, "
+        f"moradores, area_km2 FROM '{path}'").fetchall()
+    operators = sorted({r[1] for r in rows})
+    technologies = [t for t in TECHNOLOGIES if any(r[2] == t for r in rows)]
+    city = {code: i for i, code in enumerate(city_codes)}
+
+    def empty():
+        return [[[None] * len(city_codes) for _ in operators] for _ in technologies]
+
+    people, area = empty(), empty()
+    residents, size = [None] * len(city_codes), [None] * len(city_codes)
+    for code, operator, tech, _, covered_people, covered_area, total_people, km2 in rows:
+        m, t, o = city[code], technologies.index(tech), operators.index(operator)
+        people[t][o][m] = round(covered_people * 10_000)
+        area[t][o][m] = round(covered_area * 10_000)
+        residents[m], size[m] = total_people, km2
+    _write(out / "cobertura.json", {
+        "periodo": rows[0][3], "operadoras": operators, "tecnologias": technologies,
+        "moradores": residents, "areaKm2": size, "pessoas": people, "area": area,
+    })
+
+
+def export_detailed_mesh(raw, out, uf_of_city):
+    """Um arquivo de contornos detalhados por UF, carregado so quando a UF e selecionada."""
+    features = json.loads((raw / "malha_detalhada.geojson").read_text(encoding="utf-8"))["features"]
+    by_uf = {}
+    for feature in features:
+        uf = uf_of_city.get(feature["properties"]["codarea"])
+        if uf:
+            by_uf.setdefault(uf, []).append(feature)
+    (out / "malha_uf").mkdir(parents=True, exist_ok=True)
+    for uf, items in by_uf.items():
+        _write(out / "malha_uf" / f"{uf}.json", {"type": "FeatureCollection", "features": items})
+
+
+def export(processed=PROCESSED, raw=RAW, out=WEB):
+    processed, raw, out = Path(processed), Path(raw), Path(out)
+    (out / "detalhes").mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+
+    def rows(sql):
+        cursor = con.execute(sql)
+        names = [d[0] for d in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    for table in ("sites", "municipios"):
+        path = (processed / f"{table}.parquet").as_posix().replace("'", "''")
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
+
+    municipalities = rows("""
+        SELECT codigo_ibge AS codigo, municipio AS nome, uf, regiao,
+               populacao, rank_pop AS rank, rank_pop_uf AS "rankUf"
+        FROM municipios ORDER BY codigo_ibge""")
+    municipality_index = {m["codigo"]: i for i, m in enumerate(municipalities)}
+    operators = [r["operadora"] for r in rows(
+        "SELECT operadora FROM sites GROUP BY operadora ORDER BY count(*) DESC, operadora")]
+    operator_index = {name: i for i, name in enumerate(operators)}
+
+    sites = rows(f"SELECT * FROM sites WHERE municipio IS NOT NULL ORDER BY {SITE_ORDER}")
+    local_index = {}
+    columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local")}
+    details, offsets = {}, {}
+    for position, site in enumerate(sites):
+        columns["lat"].append(site["lat"])
+        columns["lon"].append(site["lon"])
+        columns["op"].append(operator_index[site["operadora"]])
+        columns["mask"].append(site["geracoes_mask"])
+        columns["mun"].append(municipality_index[site["codigo_ibge"]])
+        columns["local"].append(local_index.setdefault(site["local_id"], len(local_index)))
+        uf = site["uf"]
+        offsets.setdefault(uf, position)
+        details.setdefault(uf, []).append({
+            "estacoes": site["estacoes"],
+            "faixas": site["geracao_faixa"],
+            "tipos5g": site["tipos_5g"],
+            "infra": site["infraestrutura"],
+            "primeiro": str(site["primeiro_licenciamento"] or ""),
+            "ultimo": str(site["ultimo_licenciamento"] or ""),
+            "endereco": site["endereco"],
+            "coordDivergente": site["coord_divergente"],
+            "foraMunicipio": site["metros_fora_municipio"] if site["fora_do_municipio"] else 0,
+        })
+
+    export_coverage(con, processed, out, [m["codigo"] for m in municipalities])
+    export_detailed_mesh(raw, out, {m["codigo"]: m["uf"] for m in municipalities})
+    _write(out / "sites.json", columns)
+    # estacoes de cada site, baixadas so quando alguem busca por numero
+    _write(out / "estacoes.json", [site["estacoes"] for site in sites])
+    _write(out / "municipios.json", municipalities)
+    for uf, items in details.items():
+        _write(out / "detalhes" / f"{uf}.json", items)
+
+    manifest_path = raw / "manifest.json"
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    # contagens do build, exibidas na aba "Sobre os dados"
+    quality = json.loads((processed / "qualidade.json").read_text(encoding="utf-8"))
+    meta = {
+        "qualidade": {k: v for k, v in quality.items() if isinstance(v, int)},
+        "operadoras": operators,
+        "inicioUf": offsets,
+        "totalSites": len(sites),
+        "atualizacaoAnatel": manifest.get("anatel", {}).get("Last-Modified"),
+        "anoPopulacao": rows("SELECT max(ano_populacao) AS ano FROM municipios")[0]["ano"],
+    }
+    _write(out / "meta.json", meta)
+    for name in ("malha_ufs.geojson", "malha_municipios.geojson"):
+        shutil.copyfile(raw / name, out / name)
+    con.close()
+    return meta
+
+
+if __name__ == "__main__":
+    print(json.dumps(export(), indent=2, ensure_ascii=False))
