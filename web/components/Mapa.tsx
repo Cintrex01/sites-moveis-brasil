@@ -2,13 +2,20 @@
 
 import * as maplibre from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
-import type { Dados, Malha } from "../lib/dados.ts";
-import type { Filtros, Resultado } from "../lib/filtro.ts";
-import { centro, escalasDosPontos } from "../lib/geo.ts";
-import { COR_OUTRAS, COR_SEM_SITE, corDaOperadora } from "../lib/visual.ts";
+import { carregarMalhaMunicipios, type Dados, type Malha } from "../lib/dados.ts";
+import type { Filtros } from "../lib/filtro.ts";
+import { centro } from "../lib/geo.ts";
+import { escalaDosPontos, filtroDosPontos, ordemDosPontos } from "../lib/pontos.ts";
+import { corDaOperadora } from "../lib/visual.ts";
+import { useTema } from "./Tema.tsx";
+import { TELA_ESTREITA } from "./useTelaEstreita.ts";
+import { useMalhaMunicipios } from "./useMalhaMunicipios.ts";
 
 maplibre.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+// le os blocos de pontos direto de um arquivo, pedindo so os trechos necessarios
+maplibre.addProtocol("pmtiles", new Protocol().tile);
 
 export type Nivel = "uf" | "municipio" | "pontos";
 
@@ -27,23 +34,44 @@ export interface Simbolos {
 interface Props {
   dados: Dados;
   filtros: Filtros;
-  resultado: Resultado;
   nivel: Nivel;
   coloracao: Coloracao;
   simbolos: Simbolos | null;
   selecao: number[]; // sites com o detalhe aberto
   foco: { site: number } | null; // site a centralizar
   descreverArea: (codarea: string) => [string, string] | null; // [titulo, valor]
-  aoMudarZoom: (zoom: number) => void;
   aoEscolherArea: (codarea: string) => void;
   aoEscolherSites: (indices: number[]) => void;
+  aoDesenhar: () => void; // primeiro desenho completo
 }
 
-const ESTILO = "https://tiles.openfreemap.org/styles/positron";
 const BRASIL: maplibre.LngLatBoundsLike = [[-74, -34], [-34.5, 5.5]];
 const VAZIO: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const AREAS = ["uf", "municipio"] as const;
 const FOLGA_DO_CLIQUE = 14; // pixels ao redor do ponteiro
+
+/** Largura coberta pelo painel de filtros, que fica sobre a esquerda do mapa no computador. */
+function larguraDosFiltros(mapa: HTMLElement): number {
+  return !celular() && mapa.closest(".app.com-filtros") ? 300 : 0;
+}
+
+/** Margem ao enquadrar uma area, deixando livres os controles que ficam sobre o mapa. */
+const margens = (recipiente: HTMLElement) => {
+  if (recipiente.clientHeight <= 500) return 20;
+  return celular() ? { top: 130, bottom: 150, left: 24, right: 24 }
+    : { top: 120, bottom: 80, left: 40 + larguraDosFiltros(recipiente), right: 40 };
+};
+
+const celular = () => window.matchMedia(TELA_ESTREITA).matches;
+
+/** Deslocamento que mantem um site visivel entre os paineis (ou acima do painel, no celular). */
+function folgaDoDetalhe(mapa: maplibre.Map): [number, number] {
+  const recipiente = mapa.getContainer();
+  const { clientWidth, clientHeight } = recipiente;
+  if (celular()) return [0, -Math.round(clientHeight * 0.3)];
+  if (clientWidth <= 600) return [0, 0];
+  return [(larguraDosFiltros(recipiente) - 340) / 2, 0];
+}
 
 function limites(features: Malha["features"]): maplibre.LngLatBounds | null {
   const caixa = new maplibre.LngLatBounds();
@@ -73,37 +101,72 @@ function sitesProximos(mapa: maplibre.Map, dados: Dados, em: maplibre.Point): nu
 }
 
 export default function Mapa(props: Props) {
-  const { dados, filtros, resultado, nivel, coloracao, simbolos, selecao, foco } = props;
+  const { dados, filtros, nivel, coloracao, simbolos, selecao, foco } = props;
   const recipiente = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<maplibre.Map | null>(null);
   const [pronto, setPronto] = useState(false);
+  const [desenhado, setDesenhado] = useState(false); // sem o primeiro desenho, um veu cobre o mapa
+  const [ocupado, setOcupado] = useState(false); // buscando blocos ou redesenhando
+  const jaDesenhado = useRef(false);
   const [erro, setErro] = useState("");
   // os eventos do mapa sao registrados uma vez e leem sempre as props atuais
   const atuais = useRef(props);
   atuais.current = props;
+  const { paleta } = useTema();
+  // posicao guardada ao recriar o mapa na troca de tema
+  const camera = useRef<{ center: maplibre.LngLat; zoom: number } | null>(null);
+  // a malha de municipios e grande: fica de fora do mapa nacional
+  const { malha, erro: erroDaMalha } = useMalhaMunicipios(
+    nivel === "municipio" || filtros.municipio !== "");
 
   useEffect(() => {
     const mapa = new maplibre.Map({
       container: recipiente.current!,
-      style: ESTILO,
-      bounds: BRASIL,
+      style: paleta.mapa.estilo,
+      ...(camera.current ?? {
+        bounds: BRASIL,
+        fitBoundsOptions: { padding: margens(recipiente.current!) },
+      }),
       dragRotate: false,
       pitchWithRotate: false,
       attributionControl: { compact: true, customAttribution: "Dados: Anatel e IBGE" },
     });
     mapa.touchZoomRotate.disableRotation();
-    mapa.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
+    mapa.addControl(new maplibre.NavigationControl({ showCompass: false }), "bottom-right");
     const dica = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
 
     mapa.on("error", (e) => {
-      if (!mapa.isStyleLoaded()) setErro(`Falha ao carregar o mapa base: ${e.error.message}`);
+      if ((e as { sourceId?: string }).sourceId === "pontos") {
+        setErro(`Falha ao carregar os pontos: ${e.error.message}`);
+      } else if (!mapa.isStyleLoaded()) setErro(`Falha ao carregar o mapa base: ${e.error.message}`);
     });
-    mapa.on("zoomend", () => atuais.current.aoMudarZoom(mapa.getZoom()));
 
-    mapa.on("load", () => {
+    // barra de atividade: so aparece se a espera for perceptivel
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    mapa.on("dataloading", () => {
+      espera ??= setTimeout(() => setOcupado(true), 300);
+    });
+    mapa.on("idle", () => {
+      clearTimeout(espera);
+      espera = undefined;
+      setOcupado(false);
+    });
+
+    // depois do primeiro desenho, adianta o download para a aproximacao nao esperar
+    mapa.once("idle", () => void carregarMalhaMunicipios().catch(() => {}));
+
+    // basta o estilo: esperar "load" atrasaria os dados ate o mapa de fundo terminar
+    mapa.once("style.load", () => {
       // as camadas entram abaixo dos nomes de cidades do mapa base
-      const rotulos = mapa.getStyle().layers.find((l) => l.type === "symbol")?.id;
-      const fontes = { uf: dados.malhaUfs, municipio: dados.malhaMunicipios };
+      const camadas = mapa.getStyle().layers;
+      let ultimaForma = camadas.length - 1;
+      while (ultimaForma >= 0 && camadas[ultimaForma].type === "symbol") ultimaForma--;
+      const rotulos = camadas[ultimaForma + 1]?.id;
+      for (const [camada, propriedade, cor] of paleta.mapa.ajustes) {
+        // o estilo e de terceiros: uma camada pode deixar de existir
+        if (mapa.getLayer(camada)) mapa.setPaintProperty(camada, propriedade, cor);
+      }
+      const fontes = { uf: dados.malhaUfs, municipio: VAZIO };
       for (const id of AREAS) {
         mapa.addSource(id, { type: "geojson", data: fontes[id], promoteId: "codarea" });
         mapa.addLayer({ id: `${id}-fundo`, type: "fill", source: id, paint: { "fill-opacity": 0 } }, rotulos);
@@ -112,7 +175,7 @@ export default function Mapa(props: Props) {
           type: "line",
           source: id,
           paint: {
-            "line-color": "#ffffff",
+            "line-color": paleta.mapa.divisa,
             "line-width": ["case", ["boolean", ["feature-state", "foco"], false], 2.5, id === "uf" ? 1 : 0.4],
           },
         }, rotulos);
@@ -152,7 +215,7 @@ export default function Mapa(props: Props) {
         type: "line",
         source: "municipio",
         filter: ["==", ["get", "codarea"], ""],
-        paint: { "line-color": "#0b0b0b", "line-width": 1.5 },
+        paint: { "line-color": paleta.mapa.contorno, "line-width": 1.5 },
       }, rotulos);
 
       mapa.addSource("simbolos", { type: "geojson", data: VAZIO });
@@ -166,24 +229,28 @@ export default function Mapa(props: Props) {
           "circle-radius": ["get", "raio"],
           "circle-color": ["get", "cor"],
           "circle-opacity": 0.65,
-          "circle-stroke-color": "#ffffff",
+          "circle-stroke-color": paleta.mapa.bordaDoPonto,
           "circle-stroke-width": 1,
         },
       });
 
-      mapa.addSource("pontos", { type: "geojson", data: VAZIO });
-      // raio cresce com o zoom; "escala" abre os aneis dos sites no mesmo local
-      const raio = (r: number): maplibre.ExpressionSpecification => ["*", r, ["get", "escala"]];
+      // so baixa blocos quando a camada fica visivel
+      mapa.addSource("pontos", {
+        type: "vector",
+        url: `pmtiles://${window.location.origin}/data/sites.pmtiles?v=${dados.meta.versaoDosPontos}`,
+      });
+      const cores = dados.meta.operadoras.flatMap((o, i) => [i, corDaOperadora(o, paleta)]);
       mapa.addLayer({
         id: "pontos",
         type: "circle",
         source: "pontos",
-        layout: { "circle-sort-key": ["get", "ordem"] },
+        "source-layer": "sites",
+        layout: { visibility: "none" },
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"],
-            4, raio(1.3), 8, raio(2.5), 12, raio(5), 16, raio(9)],
-          "circle-color": ["get", "cor"],
-          "circle-stroke-color": "#ffffff",
+          "circle-opacity-transition": { duration: 350, delay: 0 },
+          "circle-color": ["match", ["get", "op"], ...cores, paleta.outras] as unknown as
+            maplibre.ExpressionSpecification,
+          "circle-stroke-color": paleta.mapa.bordaDoPonto,
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 0, 12, 1.5],
         },
       });
@@ -196,7 +263,7 @@ export default function Mapa(props: Props) {
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 9, 12, 16, 16, 30],
           "circle-opacity": 0,
-          "circle-stroke-color": "#0b0b0b",
+          "circle-stroke-color": paleta.mapa.contorno,
           "circle-stroke-width": 2.5,
         },
       });
@@ -224,15 +291,27 @@ export default function Mapa(props: Props) {
       });
 
       mapaRef.current = mapa;
-      atuais.current.aoMudarZoom(mapa.getZoom());
       setPronto(true);
     });
 
     return () => {
+      camera.current = { center: mapa.getCenter(), zoom: mapa.getZoom() };
       mapaRef.current = null;
+      clearTimeout(espera);
+      jaDesenhado.current = false;
+      setPronto(false);
+      setDesenhado(false);
+      setOcupado(false);
+      setErro("");
       mapa.remove();
     };
-  }, [dados]);
+  }, [dados, paleta]);
+
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!pronto || !mapa || !malha) return;
+    fonte(mapa, "municipio").setData(malha);
+  }, [pronto, malha]);
 
   // cores das areas
   useEffect(() => {
@@ -245,8 +324,9 @@ export default function Mapa(props: Props) {
       mapa.setLayoutProperty(`${id}-borda`, "visibility", id === "uf" ? "visible" : visivel);
     }
     const comAreaClara = nivel !== "uf" || simbolos !== null;
-    mapa.setPaintProperty("uf-borda", "line-color", comAreaClara ? "#8f8d85" : "#ffffff");
-    mapa.setPaintProperty("municipio-borda", "line-color", simbolos ? "#aeaca1" : "#ffffff");
+    const { divisa, divisaDeUf, divisaDeMunicipio } = paleta.mapa;
+    mapa.setPaintProperty("uf-borda", "line-color", comAreaClara ? divisaDeUf : divisa);
+    mapa.setPaintProperty("municipio-borda", "line-color", simbolos ? divisaDeMunicipio : divisa);
     if (nivel === "pontos") return;
     mapa.removeFeatureState({ source: nivel });
     for (const [codigo, classe] of coloracao.classes) {
@@ -254,14 +334,14 @@ export default function Mapa(props: Props) {
     }
     const cores = coloracao.cores.flatMap((cor, i) => [i, cor]);
     const porClasse = cores.length
-      ? ["match", ["feature-state", "classe"], -1, COR_SEM_SITE, ...cores, COR_SEM_SITE]
-      : COR_SEM_SITE;
+      ? ["match", ["feature-state", "classe"], -1, paleta.semSite, ...cores, paleta.semSite]
+      : paleta.semSite;
     mapa.setPaintProperty(`${nivel}-fundo`, "fill-color",
       porClasse as maplibre.ExpressionSpecification);
     // area fora do filtro (sem classe) fica transparente
     mapa.setPaintProperty(`${nivel}-fundo`, "fill-opacity",
       ["case", ["==", ["feature-state", "classe"], null], 0, 0.85]);
-  }, [pronto, nivel, coloracao, simbolos]);
+  }, [pronto, nivel, coloracao, simbolos, paleta]);
 
   // circulos proporcionais
   useEffect(() => {
@@ -269,8 +349,8 @@ export default function Mapa(props: Props) {
     if (!pronto || !mapa) return;
     const features: GeoJSON.Feature[] = [];
     if (simbolos && nivel !== "pontos") {
-      const malha = nivel === "uf" ? dados.malhaUfs : dados.malhaMunicipios;
-      for (const f of malha.features) {
+      const areas = nivel === "uf" ? dados.malhaUfs : malha;
+      for (const f of areas?.features ?? []) {
         const raio = simbolos.raios.get(f.properties.codarea);
         const posicao = raio ? centro(f.geometry) : null;
         if (!posicao) continue;
@@ -282,36 +362,28 @@ export default function Mapa(props: Props) {
       }
     }
     fonte(mapa, "simbolos").setData({ type: "FeatureCollection", features });
-  }, [pronto, nivel, simbolos, dados]);
+  }, [pronto, nivel, simbolos, dados, malha]);
 
-  // pontos
+  // pontos: os blocos ja estao prontos, so mudam o filtro e o tamanho dos aneis
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!pronto || !mapa) return;
+    // ao voltar para os sites, os pontos surgem aos poucos
+    const surgindo = nivel === "pontos" && mapa.getLayoutProperty("pontos", "visibility") !== "visible";
+    if (surgindo) mapa.setPaintProperty("pontos", "circle-opacity", 0);
     mapa.setLayoutProperty("pontos", "visibility", nivel === "pontos" ? "visible" : "none");
+    if (surgindo) requestAnimationFrame(() => mapaRef.current?.setPaintProperty("pontos", "circle-opacity", 1));
     mapa.setLayoutProperty("marcador", "visibility", nivel === "pontos" ? "visible" : "none");
     if (nivel !== "pontos") return;
-    const { sites, meta } = dados;
-    const cores = meta.operadoras.map(corDaOperadora);
-    const escalas = escalasDosPontos(sites, resultado.indices);
-    fonte(mapa, "pontos").setData({
-      type: "FeatureCollection",
-      features: resultado.indices.map((i) => {
-        const escala = escalas.get(i)!;
-        return {
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [sites.lon[i], sites.lat[i]] },
-          properties: {
-            i,
-            cor: cores[sites.op[i]] ?? COR_OUTRAS,
-            escala,
-            // aneis maiores por baixo; entre vizinhos a ordem e embaralhada, sem favorecer operadora
-            ordem: -escala + ((i * 0.618034) % 1) * 0.1,
-          },
-        };
-      }),
-    });
-  }, [pronto, nivel, resultado, dados]);
+    const escala = escalaDosPontos(filtros, dados.meta.operadoras.length);
+    // raio cresce com o zoom; a escala abre os aneis dos sites no mesmo local
+    const raio = (r: number) => ["*", r, escala];
+    mapa.setFilter("pontos", filtroDosPontos(filtros) as maplibre.FilterSpecification);
+    mapa.setLayoutProperty("pontos", "circle-sort-key",
+      ordemDosPontos(escala) as unknown as maplibre.ExpressionSpecification);
+    mapa.setPaintProperty("pontos", "circle-radius", ["interpolate", ["linear"], ["zoom"],
+      4, raio(1.4), 8, raio(3.4), 12, raio(5.6), 16, raio(9)] as unknown as maplibre.ExpressionSpecification);
+  }, [pronto, nivel, filtros, dados]);
 
   useEffect(() => {
     const mapa = mapaRef.current;
@@ -326,21 +398,33 @@ export default function Mapa(props: Props) {
     });
   }, [pronto, selecao, dados]);
 
+  // no celular, um site tocado na metade de baixo sobe para nao ficar sob o painel
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!pronto || !mapa || !selecao.length || !celular()) return;
+    const site: [number, number] = [dados.sites.lon[selecao[0]], dados.sites.lat[selecao[0]]];
+    const { clientHeight } = mapa.getContainer();
+    if (mapa.getBounds().contains(site) && mapa.project(site).y > clientHeight * 0.4) {
+      mapa.easeTo({ center: site, offset: folgaDoDetalhe(mapa), duration: 400 });
+    }
+  }, [pronto, selecao, dados]);
+
   // aproxima o mapa quando a selecao geografica muda
   const { regiao, uf, municipio } = filtros;
-  const primeiraVez = useRef(true);
+  // ultima selecao atendida: evita reaproximar quando o mapa e apenas recriado
+  const alvoAtendido = useRef("||");
+  // so um municipio selecionado depende da malha para aproximar
+  const malhaDoAlvo = municipio ? malha : null;
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!pronto || !mapa) return;
     mapa.setFilter("selecao", ["==", ["get", "codarea"], municipio]);
-    if (primeiraVez.current && !regiao && !uf && !municipio) {
-      primeiraVez.current = false;
-      return;
-    }
-    primeiraVez.current = false;
+    const chave = `${regiao}|${uf}|${municipio}`;
+    if (chave === alvoAtendido.current) return;
     let alvo: Malha["features"] = [];
     if (municipio) {
-      alvo = dados.malhaMunicipios.features.filter((f) => f.properties.codarea === municipio);
+      if (!malhaDoAlvo) return;
+      alvo = malhaDoAlvo.features.filter((f) => f.properties.codarea === municipio);
     } else if (uf || regiao) {
       // os dois primeiros digitos do codigo do municipio identificam a UF
       const codigos = new Set(dados.municipios
@@ -348,8 +432,11 @@ export default function Mapa(props: Props) {
         .map((m) => m.codigo.slice(0, 2)));
       alvo = dados.malhaUfs.features.filter((f) => codigos.has(f.properties.codarea));
     }
-    mapa.fitBounds(limites(alvo) ?? BRASIL, { padding: 40, duration: 700, maxZoom: 12 });
-  }, [pronto, regiao, uf, municipio, dados]);
+    alvoAtendido.current = chave;
+    // com o mapa ainda coberto, vai direto: nao ha o que animar
+    mapa.fitBounds(limites(alvo) ?? BRASIL,
+      { padding: margens(mapa.getContainer()), duration: jaDesenhado.current ? 900 : 0, maxZoom: 12 });
+  }, [pronto, regiao, uf, municipio, dados, malhaDoAlvo]);
 
   // centraliza o site buscado; vem depois do efeito acima para prevalecer sobre ele
   const focoAtendido = useRef<Props["foco"]>(null);
@@ -359,22 +446,22 @@ export default function Mapa(props: Props) {
     const { sites, municipios } = dados;
     // os filtros chegam atrasados: espera o municipio do site estar selecionado
     if (municipios[sites.mun[foco.site]].codigo !== municipio) return;
+    // e a malha, para a aproximacao do municipio nao vir depois e desfazer esta
+    if (!malha) return;
     focoAtendido.current = foco;
-    // em telas largas o painel de detalhes cobre a direita do mapa
-    const largura = mapa.getContainer().clientWidth;
     mapa.flyTo({
       center: [sites.lon[foco.site], sites.lat[foco.site]],
       zoom: 16,
-      offset: [largura > 600 ? -170 : 0, 0],
+      offset: folgaDoDetalhe(mapa),
       duration: 1200,
     });
-  }, [pronto, foco, municipio, dados]);
+  }, [pronto, foco, municipio, dados, malha]);
 
   // com um estado ou municipio selecionado, troca os contornos dessa UF pelos detalhados
   const ufDetalhada = uf || dados.municipios.find((m) => m.codigo === municipio)?.uf || "";
   useEffect(() => {
     const mapa = mapaRef.current;
-    if (!pronto || !mapa || !ufDetalhada) return;
+    if (!pronto || !mapa || !malha || !ufDetalhada) return;
     let ativo = true;
     fetch(`/data/malha_uf/${ufDetalhada}.json`)
       .then((r) => (r.ok ? (r.json() as Promise<Malha>) : Promise.reject(new Error(String(r.status)))))
@@ -383,20 +470,43 @@ export default function Mapa(props: Props) {
         const trocadas = new Map(detalhada.features.map((f) => [f.properties.codarea, f]));
         fonte(mapa, "municipio").setData({
           type: "FeatureCollection",
-          features: dados.malhaMunicipios.features.map((f) => trocadas.get(f.properties.codarea) ?? f),
+          features: malha.features.map((f) => trocadas.get(f.properties.codarea) ?? f),
         });
       })
       .catch(() => {}); // sem o arquivo, ficam os contornos simplificados
     return () => {
       ativo = false;
-      if (mapaRef.current) fonte(mapa, "municipio").setData(dados.malhaMunicipios);
+      if (mapaRef.current) fonte(mapa, "municipio").setData(malha);
     };
-  }, [pronto, ufDetalhada, dados]);
+  }, [pronto, ufDetalhada, malha]);
+
+  // vem depois dos demais efeitos: o primeiro "idle" ja inclui filtros, cores e enquadramento
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!pronto || !mapa) return;
+    const terminar = () => {
+      jaDesenhado.current = true;
+      setDesenhado(true);
+      atuais.current.aoDesenhar();
+    };
+    mapa.once("idle", terminar);
+    mapa.triggerRepaint();
+    const limite = setTimeout(terminar, 8000);
+    return () => {
+      clearTimeout(limite);
+      mapa.off("idle", terminar);
+    };
+  }, [pronto]);
 
   return (
     <div className="mapa">
       <div ref={recipiente} className="mapa-tela" />
+      <div className={desenhado || erro ? "veu oculto" : "veu"} aria-hidden="true"><span /></div>
+      <div className={ocupado && desenhado ? "atividade ligada" : "atividade"} aria-hidden="true"><span /></div>
       {erro && <p className="aviso" role="alert">{erro}</p>}
+      {erroDaMalha && (
+        <p className="aviso" role="alert">Não foi possível carregar os contornos dos municípios: {erroDaMalha}</p>
+      )}
     </div>
   );
 }

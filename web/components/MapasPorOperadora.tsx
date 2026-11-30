@@ -6,9 +6,9 @@ import { participacaoPorArea } from "../lib/analise.ts";
 import type { Dados } from "../lib/dados.ts";
 import { classeDe, rotulosDasClasses, type Filtros } from "../lib/filtro.ts";
 import { projetar } from "../lib/geo.ts";
-import {
-  COR_OUTRAS, COR_SEM_SITE, RAMPA, corDaOperadora, formatarInteiro, formatarPercentual,
-} from "../lib/visual.ts";
+import { corDaOperadora, formatarInteiro, formatarPercentual } from "../lib/visual.ts";
+import { useTema } from "./Tema.tsx";
+import { useMalhaMunicipios } from "./useMalhaMunicipios.ts";
 
 const PRINCIPAIS = ["VIVO", "TIM", "CLARO"];
 // classes fixas e iguais em todos os mapas, concentradas onde as grandes operadoras disputam
@@ -20,9 +20,11 @@ export default function MapasPorOperadora({ dados, filtros, aoEscolherUf }: {
   aoEscolherUf: (uf: string) => void;
 }) {
   const { operadoras } = dados.meta;
+  const { paleta } = useTema();
   // com um estado escolhido, o detalhe desce para os municipios dele
   const uf = filtros.uf || dados.municipios.find((m) => m.codigo === filtros.municipio)?.uf || "";
   const porMunicipio = uf !== "";
+  const { malha: malhaMunicipios, erro } = useMalhaMunicipios(porMunicipio);
 
   const areas = useMemo(
     () => participacaoPorArea(dados.sites, dados.municipios, operadoras.length, filtros, porMunicipio),
@@ -32,36 +34,44 @@ export default function MapasPorOperadora({ dados, filtros, aoEscolherUf }: {
   const { formas, desenho, nomes } = useMemo(() => {
     const prefixo = dados.municipios.find((m) => m.uf === uf)?.codigo.slice(0, 2);
     const malha = porMunicipio
-      ? dados.malhaMunicipios.features.filter((f) => f.properties.codarea.startsWith(prefixo!))
+      ? (malhaMunicipios?.features ?? []).filter((f) => f.properties.codarea.startsWith(prefixo!))
       : dados.malhaUfs.features;
     const desenho = projetar(malha.map((f) => f.geometry));
     const nomes = new Map(dados.municipios.map((m) =>
       porMunicipio ? [m.codigo, m.nome] : [m.codigo.slice(0, 2), m.uf]));
     const formas = malha.map((f) => ({ codigo: f.properties.codarea, d: desenho.caminho(f.geometry) }));
     return { formas, desenho, nomes };
-  }, [dados, uf, porMunicipio]);
+  }, [dados, uf, porMunicipio, malhaMunicipios]);
 
   const paineis = useMemo(() => {
     const principais = PRINCIPAIS.map((n) => operadoras.indexOf(n)).filter((i) => i >= 0);
-    const um = (i: number) => ({ nome: operadoras[i], cor: corDaOperadora(operadoras[i]), indices: [i] });
+    const um = (i: number) => ({ nome: operadoras[i], cor: corDaOperadora(operadoras[i], paleta), indices: [i] });
     if (filtros.operadoras.length) return filtros.operadoras.map(um);
     return [...principais.map(um), {
       nome: "Demais",
-      cor: COR_OUTRAS,
+      cor: paleta.outras,
       indices: operadoras.map((_, i) => i).filter((i) => !principais.includes(i)),
     }];
-  }, [operadoras, filtros.operadoras]);
+  }, [operadoras, filtros.operadoras, paleta]);
 
   const totalGeral = [...areas.values()].reduce((s, a) => s + a.total, 0);
+
+  if (porMunicipio && !malhaMunicipios) {
+    return (
+      <div className="multiplos" role="status">
+        {erro ? `Não foi possível carregar os contornos: ${erro}` : "Carregando contornos…"}
+      </div>
+    );
+  }
 
   return (
     <div className="multiplos">
       <p className="chaves">
         <strong>Participação nos sites de cada {porMunicipio ? "município" : "estado"}</strong>
         {rotulosDasClasses(LIMITES, formatarPercentual, false).map((rotulo, i) => (
-          <span key={rotulo}><i style={{ background: RAMPA[i] }} />{rotulo}</span>
+          <span key={rotulo}><i style={{ background: paleta.rampa[i] }} />{rotulo}</span>
         ))}
-        <span><i style={{ background: COR_SEM_SITE }} />sem site da operadora</span>
+        <span><i style={{ background: paleta.semSite }} />sem site da operadora</span>
       </p>
       <div className="grade">
         {paineis.map((p) => {
@@ -80,7 +90,7 @@ export default function MapasPorOperadora({ dados, filtros, aoEscolherUf }: {
                   const area = areas.get(codigo);
                   const valor = area ? somar(area.porOperadora) : 0;
                   const cor = !area ? "transparent"
-                    : valor === 0 ? COR_SEM_SITE : RAMPA[classeDe(valor / area.total, LIMITES)];
+                    : valor === 0 ? paleta.semSite : paleta.rampa[classeDe(valor / area.total, LIMITES)];
                   return (
                     <path key={codigo} d={d} fill={cor} className={porMunicipio ? undefined : "clicavel"}
                       onClick={porMunicipio ? undefined : () => aoEscolherUf(nomes.get(codigo)!)}>

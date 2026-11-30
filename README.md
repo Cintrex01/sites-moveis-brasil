@@ -7,6 +7,7 @@ Dados públicos da Anatel e do IBGE em um mapa interativo.
 - `dados/`: CSVs tratados e malhas, prontos para um banco de dados
 - `banco/`: esquema, carga e consultas de referência para PostgreSQL
 - [`docs/GUIA-REPLICACAO.md`](docs/GUIA-REPLICACAO.md): como refazer o projeto com Flask, Angular e PostgreSQL
+- [`CHANGELOG.md`](CHANGELOG.md): o que mudou a cada versão
 
 ## Aplicação web
 
@@ -19,27 +20,42 @@ npm install                                  # só na primeira vez
 npm run dev                                  # http://localhost:3000
 ```
 
-`npm run build` gera o site estático em `web/out`. Verificações: `npm test` e `npm run typecheck`.
+`npm run build` gera o site estático em `web/out`. Verificações: `npm test` e `npm run typecheck`. Para
+testar o build fora do `npm run dev`, use um servidor que aceite pedidos parciais (`Range`) e sirva `.mjs`
+como JavaScript; o `python -m http.server` não atende.
 
 O mapa base vem do [OpenFreeMap](https://openfreemap.org) e precisa de internet.
 
-No filtro de tecnologia, **Contém** exige todas as marcadas, **Somente** exige exatamente as marcadas e
-**Sem** exclui sites com qualquer uma delas. A cor "% dos sites no filtro de tecnologia" é calculada
-sobre os sites que atendem os filtros de local e operadora.
+### Interface
+
+- **Layout:** menu lateral, filtros recolhíveis, mapa em tela cheia e totais sobre o mapa.
+- **Busca:** número de estação da Anatel ou nome de município. Pela estação, limpa os filtros, centraliza o
+  mapa no site e abre os detalhes. O índice (`estacoes.json`) só é baixado na primeira busca.
+- **Detalhe do site:** um cartão por tecnologia, seções recolhíveis e atalhos para abrir no Google Maps,
+  copiar a coordenada e copiar o link do site (`?estacao=<número>`). Os dados vêm em blocos de 500 sites
+  (`detalhes/<bloco>.json`).
+- **Temas:** claro e escuro; segue o aparelho, com troca no menu (`web\lib\tema.ts`; cores em `visual.ts`).
+- **Celular (até 800 px):** menu ☰, painéis que sobem de baixo e tabelas em cartões.
+- **Movimento e teclado:** tela de abertura, transições (respeitando a opção de reduzir movimento), `Esc`
+  fecha os painéis.
 
 A aba **Sobre os dados** descreve fontes, campos, regras, limitações e tecnologias. O texto está em
 `web\components\VistaSobre.tsx` e precisa acompanhar mudanças no tratamento ou nos cálculos; datas e
 contagens são lidas dos dados.
 
-**Buscar estação** recebe o número de estação da Anatel, limpa os filtros, centraliza o mapa no site e abre
-os detalhes. O índice (`estacoes.json`) só é baixado na primeira busca.
-
 ### Mapa
 
-- **Quantidade de sites** aparece em círculos proporcionais; as demais métricas colorem as áreas.
-- **Por operadora** mostra um mapa por operadora com a participação em cada estado (ou município, com um
-  estado escolhido).
+- Abre em **Sites**; Estados, Municípios e Por operadora são visões agregadas. Clicar em um estado mostra os
+  municípios dele, e clicar em um município mostra os sites.
 - Em **Sites**, operadoras na mesma coordenada viram anéis concêntricos.
+- Os pontos vêm de `sites.pmtiles`, gerado por `pipeline\blocos.py`: o navegador baixa só os blocos da área
+  visível e filtra no próprio mapa (`web\lib\pontos.ts`). A hospedagem precisa aceitar pedidos parciais
+  (`Range`). Na ordem de desenho, use poucos valores distintos: um valor por ponto trava a página.
+- Nas visões agregadas, **Quantidade de sites** aparece em círculos proporcionais; as demais métricas colorem
+  as áreas. **Por operadora** mostra um mapa por operadora com a participação em cada área.
+- No filtro de tecnologia, **Contém** exige todas as marcadas, **Somente** exige exatamente as marcadas e
+  **Sem** exclui sites com qualquer uma delas. A cor "% dos sites no filtro de tecnologia" é calculada sobre
+  os sites que atendem os filtros de local e operadora.
 - `pipeline\geo.py` compara cada coordenada com o município declarado; acima de 500 m o site é sinalizado.
 
 ### Visões, exportação e link
@@ -96,6 +112,7 @@ nova.
 | Arquivo | Conteúdo |
 |---|---|
 | `sites.parquet` | uma linha por site |
+| `emissoes.parquet` | frequências e largura de banda distintas de cada site |
 | `cobertura.parquet` | cobertura estimada por município, operadora e tecnologia, no trimestre mais recente |
 | `municipios.parquet` | todos os municípios do IBGE, com região, DDD, população e ranking |
 | `qualidade.json` | contagens e indicadores de qualidade da última execução |
@@ -124,6 +141,7 @@ e tem data diferente da base de sites.
 - **Município:** o mais frequente nas linhas da estação, como declarado na Anatel. `fora_do_municipio`
   marca coordenadas a mais de 500 m do contorno desse município.
 - **Top N:** `rank_pop` (população estimada do IBGE, nacional) ou `rank_pop_uf` (dentro da UF).
+- **Largura de banda:** vem dos quatro primeiros caracteres da designação de emissão da Anatel.
 - **Datas:** `primeiro_licenciamento` é a menor data do site, de qualquer tecnologia. Não indica quando o
   5G foi ativado.
 

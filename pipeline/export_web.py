@@ -1,10 +1,12 @@
 """Converte data/processed em arquivos leves para a aplicacao web (web/public/data)."""
+import hashlib
 import json
 import shutil
 from pathlib import Path
 
 import duckdb
 
+import blocos
 from cobertura import TECHNOLOGIES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,8 +14,11 @@ RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
 WEB = ROOT / "web" / "public" / "data"
 
-# a posicao do site nas listas e a mesma em sites.json e nos arquivos de detalhe da UF
+# a posicao do site nas listas e a mesma em sites.json e nos arquivos de detalhe
 SITE_ORDER = "uf, codigo_ibge, operadora, lat, lon, site_id"
+
+# sites por arquivo de detalhe: ao clicar, o navegador baixa so o bloco do site
+BLOCO_DETALHES = 500
 
 
 def _write(path, data):
@@ -64,7 +69,9 @@ def export_detailed_mesh(raw, out, uf_of_city):
 
 def export(processed=PROCESSED, raw=RAW, out=WEB):
     processed, raw, out = Path(processed), Path(raw), Path(out)
-    (out / "detalhes").mkdir(parents=True, exist_ok=True)
+    # recria a pasta para nao deixar arquivos de uma exportacao anterior
+    shutil.rmtree(out / "detalhes", ignore_errors=True)
+    (out / "detalhes").mkdir(parents=True)
     con = duckdb.connect()
 
     def rows(sql):
@@ -72,7 +79,7 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         names = [d[0] for d in cursor.description]
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
-    for table in ("sites", "municipios"):
+    for table in ("sites", "municipios", "emissoes"):
         path = (processed / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
 
@@ -88,19 +95,30 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     sites = rows(f"SELECT * FROM sites WHERE municipio IS NOT NULL ORDER BY {SITE_ORDER}")
     local_index = {}
     columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local")}
-    details, offsets = {}, {}
-    for position, site in enumerate(sites):
+    emissions = {}
+    for site_id, *emission in con.execute(
+            "SELECT site_id, geracao, tx_mhz, rx_mhz, largura_mhz FROM emissoes "
+            "ORDER BY site_id, geracao, tx_mhz, rx_mhz, largura_mhz").fetchall():
+        emissions.setdefault(site_id, []).append(emission)
+    details, points = [], []
+    for site in sites:
         columns["lat"].append(site["lat"])
         columns["lon"].append(site["lon"])
         columns["op"].append(operator_index[site["operadora"]])
         columns["mask"].append(site["geracoes_mask"])
         columns["mun"].append(municipality_index[site["codigo_ibge"]])
         columns["local"].append(local_index.setdefault(site["local_id"], len(local_index)))
-        uf = site["uf"]
-        offsets.setdefault(uf, position)
-        details.setdefault(uf, []).append({
+        municipality = municipalities[columns["mun"][-1]]
+        points.append({
+            "lat": site["lat"], "lon": site["lon"], "local": columns["local"][-1],
+            "op": columns["op"][-1], "mask": site["geracoes_mask"], "mun": municipality["codigo"],
+            "uf": municipality["uf"], "regiao": municipality["regiao"],
+            "rank": municipality["rank"], "rankUf": municipality["rankUf"],
+        })
+        details.append({
             "estacoes": site["estacoes"],
             "faixas": site["geracao_faixa"],
+            "emissoes": emissions.get(site["site_id"], []),
             "tipos5g": site["tipos_5g"],
             "infra": site["infraestrutura"],
             "primeiro": str(site["primeiro_licenciamento"] or ""),
@@ -116,8 +134,11 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     # estacoes de cada site, baixadas so quando alguem busca por numero
     _write(out / "estacoes.json", [site["estacoes"] for site in sites])
     _write(out / "municipios.json", municipalities)
-    for uf, items in details.items():
-        _write(out / "detalhes" / f"{uf}.json", items)
+    for start in range(0, len(details), BLOCO_DETALHES):
+        _write(out / "detalhes" / f"{start // BLOCO_DETALHES}.json", details[start:start + BLOCO_DETALHES])
+
+    tiles = out / "sites.pmtiles"
+    blocos.escrever(points, tiles)
 
     manifest_path = raw / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
@@ -126,7 +147,9 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     meta = {
         "qualidade": {k: v for k, v in quality.items() if isinstance(v, int)},
         "operadoras": operators,
-        "inicioUf": offsets,
+        "blocoDetalhes": BLOCO_DETALHES,
+        # muda quando o conteudo muda, para o navegador nao misturar pedacos de versoes diferentes
+        "versaoDosPontos": hashlib.sha1(tiles.read_bytes()).hexdigest()[:12],
         "totalSites": len(sites),
         "atualizacaoAnatel": manifest.get("anatel", {}).get("Last-Modified"),
         "anoPopulacao": rows("SELECT max(ano_populacao) AS ano FROM municipios")[0]["ano"],

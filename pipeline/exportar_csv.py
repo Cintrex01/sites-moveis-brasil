@@ -30,6 +30,9 @@ CONSULTAS = {
                {_lista('estacoes')}, coord_divergente, municipio_divergente, metros_fora_municipio,
                fora_do_municipio
         FROM '{{origem}}' ORDER BY uf, codigo_ibge, operadora, lat, lon, site_id""",
+    "emissoes": """
+        SELECT site_id, geracao, tx_mhz, rx_mhz, largura_mhz
+        FROM '{origem}' ORDER BY site_id, geracao, tx_mhz, rx_mhz, largura_mhz""",
     "cobertura": """
         SELECT codigo_ibge, operadora, tecnologia, periodo, area_coberta, moradores_cobertos,
                domicilios_cobertos, area_km2, moradores

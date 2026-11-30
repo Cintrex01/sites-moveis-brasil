@@ -4,7 +4,9 @@ import { useState } from "react";
 import type { Comparativo } from "../lib/analise.ts";
 import { SINAIS, tabelaDeCobertura, type Cobertura, type Medida } from "../lib/cobertura.ts";
 import { GERACOES } from "../lib/filtro.ts";
-import { COR_OUTRAS, corDaOperadora, formatarInteiro, formatarPercentual } from "../lib/visual.ts";
+import { corDaOperadora, formatarInteiro, formatarPercentual } from "../lib/visual.ts";
+import { useTema } from "./Tema.tsx";
+import { useTabelasEmpilhaveis } from "./useTabelasEmpilhaveis.ts";
 
 const PRINCIPAIS = ["VIVO", "TIM", "CLARO"];
 
@@ -23,17 +25,21 @@ export default function VistaComparativo({
 }) {
   const { operadoras: linhas, ufs, municipiosNoFiltro } = comparativo;
   const [medida, setMedida] = useState<Medida>("pessoas");
+  const { paleta } = useTema();
+  const bloco = useTabelasEmpilhaveis<HTMLDivElement>();
   if (linhas.length === 0) return <p>Nenhum site nos locais filtrados.</p>;
   const maior = Math.max(...linhas.map((l) => l.participacao), 0.0001);
   const principais = PRINCIPAIS.map((n) => operadoras.indexOf(n)).filter((i) => i >= 0);
-  const grupos = [...principais.map((i) => ({ nome: operadoras[i], cor: corDaOperadora(operadoras[i]) })),
-    { nome: "Demais", cor: COR_OUTRAS }];
+  const grupos = [
+    ...principais.map((i) => ({ nome: operadoras[i], cor: corDaOperadora(operadoras[i], paleta) })),
+    { nome: "Demais", cor: paleta.outras },
+  ];
   const destaque = (i: number) => (marcadas.includes(i) ? "destacada" : undefined);
   const cobertos = tabelaDeCobertura(
     cobertura, linhas.map((l) => operadoras[l.operadora]), medida, municipiosNoLocal);
 
   return (
-    <>
+    <div ref={bloco}>
       <section>
         <h2>Participação por operadora</h2>
         <p className="ajuda">
@@ -54,7 +60,7 @@ export default function VistaComparativo({
                   <span className="trilho">
                     <span className="preenchimento" style={{
                       width: `${(l.participacao / maior) * 100}%`,
-                      background: corDaOperadora(operadoras[l.operadora]),
+                      background: corDaOperadora(operadoras[l.operadora], paleta),
                     }} />
                   </span>
                   <span>{formatarPercentual(l.participacao)}</span>
@@ -168,6 +174,6 @@ export default function VistaComparativo({
           </table>
         </section>
       )}
-    </>
+    </div>
   );
 }

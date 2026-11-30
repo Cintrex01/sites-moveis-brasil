@@ -1,95 +1,241 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { carregarDetalhe, type Dados, type Detalhe } from "../lib/dados.ts";
+import { porTecnologia, type Tecnologia } from "../lib/emissoes.ts";
+import { linkDoSite } from "../lib/endereco.ts";
 import { GERACOES } from "../lib/filtro.ts";
+import { linkGoogleMaps } from "../lib/geo.ts";
 import { corDaOperadora, formatarInteiro } from "../lib/visual.ts";
+import Icone from "./Icone.tsx";
+import { useTema } from "./Tema.tsx";
+import { useFolha } from "./useFolha.tsx";
 
 const MAXIMO = 8;
 
 const data = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "não informado");
 
-function faixasPorGeracao(faixas: string[]): string {
-  const grupos = new Map<string, number[]>();
-  for (const item of faixas) {
-    const [geracao, faixa] = item.split(":");
-    grupos.set(geracao, [...(grupos.get(geracao) ?? []), Number(faixa)]);
-  }
-  return [...grupos]
-    .map(([g, f]) => `${g}: ${f.sort((a, b) => a - b).join(", ")} MHz`)
-    .join(" · ");
+/** Cartao que abre e fecha, com o essencial visivel mesmo fechado. */
+function Secao({ titulo, destaque, resumo, children }: {
+  titulo: string;
+  destaque?: string;
+  resumo?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="cartao secao">
+      <summary>
+        <strong>{titulo}</strong>
+        <span className="resumo">{destaque && <b>{destaque}</b>}{resumo}</span>
+      </summary>
+      <div className="corpo">{children}</div>
+    </details>
+  );
 }
 
-export default function DetalheSites({ dados, indices, destaque, aoFechar }: {
+function CartaoDaTecnologia({ tecnologia }: { tecnologia: Tecnologia }) {
+  const { geracao, faixas, maiorLargura, linhas } = tecnologia;
+  return (
+    <Secao titulo={geracao === "–" ? "Outras" : geracao}
+      destaque={faixas.length ? `${faixas.join(" · ")} MHz` : "Faixa não informada"}
+      resumo={maiorLargura && `largura de até ${maiorLargura}`}>
+      {linhas.length === 0 ? <p className="ajuda">Frequências não informadas.</p> : (
+        <table className="emissoes">
+          <caption className="so-leitor">Frequências licenciadas em MHz</caption>
+          <thead>
+            <tr><th scope="col">TX (MHz)</th><th scope="col">RX (MHz)</th><th scope="col">Largura</th></tr>
+          </thead>
+          <tbody>
+            {linhas.map((l, posicao) => (
+              <tr key={posicao}>
+                <td>{l.tx}{l.quantidade > 1 && <small>{l.quantidade} frequências</small>}</td>
+                <td>{l.rx}</td>
+                <td>{l.largura}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Secao>
+  );
+}
+
+function Atalhos({ coordenada, maps, estacao }: { coordenada: string; maps: string; estacao?: string }) {
+  const [confirmacao, setConfirmacao] = useState("");
+  useEffect(() => {
+    if (!confirmacao) return;
+    const espera = setTimeout(() => setConfirmacao(""), 4000);
+    return () => clearTimeout(espera);
+  }, [confirmacao]);
+
+  const copiar = (texto: string, copiado: string) => {
+    // sem https (ou localhost) o navegador nao oferece a area de transferencia
+    const pedido = navigator.clipboard?.writeText(texto) ?? Promise.reject(new Error("indisponível"));
+    pedido
+      .then(() => setConfirmacao(copiado))
+      .catch(() => setConfirmacao(`Não foi possível copiar: ${texto}`));
+  };
+
+  return (
+    <div>
+      <div className="atalhos">
+        <a href={maps} target="_blank" rel="noopener noreferrer">
+          <Icone nome="local" />
+          <span>Google Maps<span className="so-leitor"> (abre em outra aba)</span></span>
+        </a>
+        <button type="button" onClick={() => copiar(coordenada, "Coordenada copiada.")}>
+          <Icone nome="copiar" /><span><span className="so-leitor">Copiar </span>Coordenada</span>
+        </button>
+        <button type="button" disabled={!estacao}
+          onClick={() => copiar(
+            linkDoSite(window.location.origin + window.location.pathname, estacao!), "Link do site copiado.")}>
+          <Icone nome="link" /><span><span className="so-leitor">Copiar </span>Link do site</span>
+        </button>
+      </div>
+      <p className="confirmacao" role="status">{confirmacao}</p>
+    </div>
+  );
+}
+
+function Site({ dados, indice, detalhe, destaque }: {
+  dados: Dados;
+  indice: number;
+  detalhe: Detalhe | undefined;
+  destaque?: string;
+}) {
+  const { paleta } = useTema();
+  const operadora = dados.meta.operadoras[dados.sites.op[indice]];
+  const municipio = dados.municipios[dados.sites.mun[indice]];
+  const geracoes: string[] = GERACOES.filter((g) => dados.sites.mask[indice] & g.bit).map((g) => g.nome);
+  const lat = dados.sites.lat[indice];
+  const lon = dados.sites.lon[indice];
+  const cor = corDaOperadora(operadora, paleta);
+  // no link vale a estacao buscada, se for deste site
+  const estacao = destaque && detalhe?.estacoes.includes(destaque) ? destaque : detalhe?.estacoes[0];
+
+  return (
+    <article>
+      <div className="cartao resumo-do-site" style={{ "--cor-da-operadora": cor } as CSSProperties}>
+        <p className="selos">
+          <span className="selo"><span className="marca" style={{ background: cor }} />{operadora}</span>
+          {geracoes.length ? geracoes.map((g) => <span key={g} className="selo">{g}</span>)
+            : <span>Tecnologia não informada</span>}
+        </p>
+        <h3>{detalhe ? detalhe.endereco || "Endereço não informado" : "Carregando…"}</h3>
+        <p>{municipio.nome} ({municipio.uf})</p>
+        {detalhe && (
+          <p className="numeros">
+            {detalhe.estacoes.length > 1 ? "Estações " : "Estação "}
+            {detalhe.estacoes.map((e, posicao) => (
+              <Fragment key={e}>
+                {posicao > 0 && ", "}
+                {e === destaque ? <mark>{e}</mark> : e}
+              </Fragment>
+            ))}
+          </p>
+        )}
+        <p className="numeros">{lat}, {lon}</p>
+      </div>
+
+      <Atalhos coordenada={`${lat}, ${lon}`} maps={linkGoogleMaps(lat, lon)} estacao={estacao} />
+
+      {detalhe && (detalhe.coordDivergente || detalhe.foraMunicipio > 0) && (
+        <p className="alerta">
+          {detalhe.coordDivergente && "Há registros deste site com coordenadas diferentes. "}
+          {detalhe.foraMunicipio > 0 && `A coordenada fica a cerca de ${
+            formatarInteiro(detalhe.foraMunicipio)} m fora do município declarado.`}
+        </p>
+      )}
+
+      {detalhe && porTecnologia(geracoes, detalhe.faixas, detalhe.emissoes).map((t) => (
+        <CartaoDaTecnologia key={t.geracao} tecnologia={t} />
+      ))}
+
+      {detalhe && (
+        <Secao titulo="Licenciamento" resumo={`${data(detalhe.primeiro)} a ${data(detalhe.ultimo)}`}>
+          <dl>
+            <dt>Primeiro licenciamento</dt><dd>{data(detalhe.primeiro)}</dd>
+            <dt>Último licenciamento</dt><dd>{data(detalhe.ultimo)}</dd>
+          </dl>
+        </Secao>
+      )}
+      {detalhe && (
+        <Secao titulo="Infraestrutura" resumo={detalhe.infra.join(", ") || "não informada"}>
+          <dl>
+            <dt>Tipo de infraestrutura</dt><dd>{detalhe.infra.join(", ") || "não informado"}</dd>
+            <dt>Tipo de 5G</dt><dd>{detalhe.tipos5g.join(", ") || "não informado"}</dd>
+          </dl>
+        </Secao>
+      )}
+    </article>
+  );
+}
+
+export default function DetalheSites({ dados, indices, destaque, aoFechar, saindo }: {
   dados: Dados;
   indices: number[];
   destaque?: string; // numero de estacao buscado
   aoFechar: () => void;
+  saindo: boolean; // animando o fechamento
 }) {
   const [detalhes, setDetalhes] = useState<Map<number, Detalhe>>(new Map());
   const [erro, setErro] = useState("");
+  // site mostrado; ao trocar de ponto volta ao primeiro
+  const [escolha, setEscolha] = useState({ de: indices, indice: indices[0] });
+  const atual = escolha.de === indices ? escolha.indice : indices[0];
   const visiveis = indices.slice(0, MAXIMO);
+  const { paleta } = useTema();
+  const folha = useFolha(aoFechar);
+  const painel = useRef<HTMLElement>(null);
+
+  // o foco entra no painel ao abrir e volta para onde estava ao fechar
+  useEffect(() => {
+    const anterior = document.activeElement as HTMLElement | null;
+    painel.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body) anterior?.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
     let ativo = true;
     setErro("");
-    Promise.all(indices.slice(0, MAXIMO).map(async (i) => {
-      const uf = dados.municipios[dados.sites.mun[i]].uf;
-      return [i, await carregarDetalhe(dados.meta, uf, i)] as const;
-    }))
+    Promise.all(indices.slice(0, MAXIMO).map(
+      async (i) => [i, await carregarDetalhe(dados.meta, i)] as const))
       .then((pares) => ativo && setDetalhes(new Map(pares)))
       .catch((e: Error) => ativo && setErro(e.message));
     return () => { ativo = false; };
   }, [dados, indices]);
 
+  const operadoraDe = (i: number) => dados.meta.operadoras[dados.sites.op[i]];
+  // a mesma operadora pode aparecer mais de uma vez em pontos muito proximos
+  const nomeNaEscolha = (i: number) => {
+    const iguais = visiveis.filter((x) => operadoraDe(x) === operadoraDe(i));
+    return iguais.length > 1 ? `${operadoraDe(i)} ${iguais.indexOf(i) + 1}` : operadoraDe(i);
+  };
+
   return (
-    <section className="detalhe" aria-label="Detalhes dos sites">
+    <section ref={painel} tabIndex={-1} aria-label="Detalhes dos sites"
+      className={`detalhe ${folha.classe}${saindo ? " saindo" : ""}`}>
+      {folha.alca}
       <header>
         <h2>{indices.length === 1 ? "1 site neste ponto" : `${indices.length} sites neste ponto`}</h2>
         <button type="button" onClick={aoFechar} aria-label="Fechar detalhes">×</button>
       </header>
-      {erro && <p className="aviso" role="alert">Não foi possível carregar os detalhes: {erro}</p>}
-      {visiveis.map((i) => {
-        const operadora = dados.meta.operadoras[dados.sites.op[i]];
-        const municipio = dados.municipios[dados.sites.mun[i]];
-        const d = detalhes.get(i);
-        return (
-          <article key={i}>
-            <h3><span className="marca" style={{ background: corDaOperadora(operadora) }} />{operadora}</h3>
-            <p>{GERACOES.filter((g) => dados.sites.mask[i] & g.bit).map((g) => g.nome).join(" + ") || "Tecnologia não informada"}</p>
-            <p>{municipio.nome} ({municipio.uf})</p>
-            {d && (
-              <dl>
-                <dt>Endereço</dt><dd>{d.endereco || "não informado"}</dd>
-                <dt>Frequências</dt><dd>{faixasPorGeracao(d.faixas) || "não informado"}</dd>
-                {d.tipos5g.length > 0 && <><dt>Tipo de 5G</dt><dd>{d.tipos5g.join(", ")}</dd></>}
-                <dt>Infraestrutura</dt><dd>{d.infra.join(", ") || "não informado"}</dd>
-                <dt>Estações</dt>
-                <dd>
-                  {d.estacoes.map((e, posicao) => (
-                    <Fragment key={e}>
-                      {posicao > 0 && ", "}
-                      {e === destaque ? <mark>{e}</mark> : e}
-                    </Fragment>
-                  ))}
-                </dd>
-                <dt>Primeiro licenciamento</dt><dd>{data(d.primeiro)}</dd>
-                <dt>Último licenciamento</dt><dd>{data(d.ultimo)}</dd>
-                <dt>Coordenada</dt>
-                <dd>
-                  {dados.sites.lat[i]}, {dados.sites.lon[i]}
-                  {d.coordDivergente && " (há registros com coordenadas diferentes)"}
-                </dd>
-                {d.foraMunicipio > 0 && (
-                  <><dt>Atenção</dt><dd>A coordenada fica a cerca de {formatarInteiro(d.foraMunicipio)} m
-                    fora do município declarado.</dd></>
-                )}
-              </dl>
-            )}
-          </article>
-        );
-      })}
-      {indices.length > MAXIMO && <p>Mostrando {MAXIMO}. Aproxime o mapa para separar os demais.</p>}
+      {visiveis.length > 1 && (
+        <div className="escolha-do-site" role="group" aria-label="Site mostrado">
+          {visiveis.map((i) => (
+            <button key={i} type="button" aria-pressed={i === atual}
+              onClick={() => setEscolha({ de: indices, indice: i })}>
+              <span className="marca" style={{ background: corDaOperadora(operadoraDe(i), paleta) }} />
+              {nomeNaEscolha(i)}
+            </button>
+          ))}
+        </div>
+      )}
+      {erro && <p className="alerta" role="alert">Não foi possível carregar os detalhes: {erro}</p>}
+      <Site key={atual} dados={dados} indice={atual} detalhe={detalhes.get(atual)} destaque={destaque} />
+      {indices.length > MAXIMO && <p className="ajuda">Mostrando {MAXIMO}. Aproxime o mapa para separar os demais.</p>}
     </section>
   );
 }

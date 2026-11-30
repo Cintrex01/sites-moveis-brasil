@@ -1,11 +1,13 @@
 import type { FeatureCollection, Geometry } from "geojson";
 import { indiceDeEstacoes } from "./busca.ts";
 import type { Cobertura } from "./cobertura.ts";
+import type { Emissao } from "./emissoes.ts";
 import type { Municipio, Sites } from "./filtro.ts";
 
 export interface Meta {
   operadoras: string[];
-  inicioUf: Record<string, number>;
+  blocoDetalhes: number; // sites por arquivo de detalhe
+  versaoDosPontos: string; // de sites.pmtiles
   totalSites: number;
   atualizacaoAnatel: string | null;
   anoPopulacao: number;
@@ -19,13 +21,13 @@ export interface Dados {
   sites: Sites;
   municipios: Municipio[];
   malhaUfs: Malha;
-  malhaMunicipios: Malha;
   cobertura: Cobertura;
 }
 
 export interface Detalhe {
   estacoes: string[];
   faixas: string[]; // "4G:700"
+  emissoes: Emissao[];
   tipos5g: string[];
   infra: string[];
   primeiro: string;
@@ -41,16 +43,31 @@ async function ler<T>(caminho: string): Promise<T> {
   return resposta.json() as Promise<T>;
 }
 
-export async function carregarDados(): Promise<Dados> {
-  const [meta, sites, municipios, malhaUfs, malhaMunicipios, cobertura] = await Promise.all([
-    ler<Meta>("/data/meta.json"),
-    ler<Sites>("/data/sites.json"),
-    ler<Municipio[]>("/data/municipios.json"),
-    ler<Malha>("/data/malha_ufs.geojson"),
-    ler<Malha>("/data/malha_municipios.geojson"),
-    ler<Cobertura>("/data/cobertura.json"),
+/** `aoAvancar` recebe a fracao dos arquivos ja carregados, de 0 a 1. */
+export async function carregarDados(aoAvancar?: (fracao: number) => void): Promise<Dados> {
+  let prontos = 0;
+  const contar = <T>(pedido: Promise<T>) => pedido.then((v) => {
+    aoAvancar?.(++prontos / 5);
+    return v;
+  });
+  const [meta, sites, municipios, malhaUfs, cobertura] = await Promise.all([
+    contar(ler<Meta>("/data/meta.json")),
+    contar(ler<Sites>("/data/sites.json")),
+    contar(ler<Municipio[]>("/data/municipios.json")),
+    contar(ler<Malha>("/data/malha_ufs.geojson")),
+    contar(ler<Cobertura>("/data/cobertura.json")),
   ]);
-  return { meta, sites, municipios, malhaUfs, malhaMunicipios, cobertura };
+  return { meta, sites, municipios, malhaUfs, cobertura };
+}
+
+let malhaMunicipios: Promise<Malha> | undefined;
+
+export function carregarMalhaMunicipios(): Promise<Malha> {
+  if (!malhaMunicipios) {
+    malhaMunicipios = ler<Malha>("/data/malha_municipios.geojson");
+    malhaMunicipios.catch(() => { malhaMunicipios = undefined; });
+  }
+  return malhaMunicipios;
 }
 
 let estacoes: Promise<Map<string, number>> | undefined;
@@ -64,14 +81,15 @@ export function carregarEstacoes(): Promise<Map<string, number>> {
   return estacoes;
 }
 
-const detalhesPorUf = new Map<string, Promise<Detalhe[]>>();
+const blocos = new Map<number, Promise<Detalhe[]>>();
 
-export async function carregarDetalhe(meta: Meta, uf: string, indice: number): Promise<Detalhe> {
-  let pedido = detalhesPorUf.get(uf);
+export async function carregarDetalhe(meta: Meta, indice: number): Promise<Detalhe> {
+  const bloco = Math.floor(indice / meta.blocoDetalhes);
+  let pedido = blocos.get(bloco);
   if (!pedido) {
-    pedido = ler<Detalhe[]>(`/data/detalhes/${uf}.json`);
-    detalhesPorUf.set(uf, pedido);
-    pedido.catch(() => detalhesPorUf.delete(uf));
+    pedido = ler<Detalhe[]>(`/data/detalhes/${bloco}.json`);
+    blocos.set(bloco, pedido);
+    pedido.catch(() => blocos.delete(bloco));
   }
-  return (await pedido)[indice - meta.inicioUf[uf]];
+  return (await pedido)[indice % meta.blocoDetalhes];
 }

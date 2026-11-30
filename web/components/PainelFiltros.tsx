@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { rotuloDoMunicipio as rotulo } from "../lib/busca.ts";
 import {
   FILTROS_INICIAIS,
   GERACOES,
@@ -10,6 +11,9 @@ import {
   type Municipio,
 } from "../lib/filtro.ts";
 import { corDaOperadora, formatarInteiro } from "../lib/visual.ts";
+import Icone from "./Icone.tsx";
+import { useFolha } from "./useFolha.tsx";
+import { useTema } from "./Tema.tsx";
 
 interface Props {
   operadoras: string[];
@@ -17,7 +21,10 @@ interface Props {
   porOperadora: number[];
   filtros: Filtros;
   aoMudar: (mudancas: Partial<Filtros>) => void;
-  children?: ReactNode; // aparece acima dos filtros
+  aoRecolher: () => void;
+  rodape: ReactNode; // datas das fontes
+  total: number; // sites no recorte, mostrado no botao do celular
+  saindo: boolean; // animando o fechamento
 }
 
 const MODOS: { valor: ModoTecnologia; nome: string }[] = [
@@ -27,9 +34,22 @@ const MODOS: { valor: ModoTecnologia; nome: string }[] = [
 ];
 const TOPS = [0, 50, 100, 500];
 
-const rotulo = (m: Municipio) => `${m.nome} (${m.uf})`;
+/** Bloco que abre e fecha; o resumo mostra o que esta em uso mesmo fechado. */
+function Bloco({ titulo, resumo, children }: { titulo: string; resumo: string; children: ReactNode }) {
+  return (
+    <details className="bloco" open>
+      <summary><span>{titulo}</span><small>{resumo}</small></summary>
+      <fieldset>
+        <legend className="so-leitor">{titulo}</legend>
+        {children}
+      </fieldset>
+    </details>
+  );
+}
 
-export default function PainelFiltros({ operadoras, municipios, porOperadora, filtros, aoMudar, children }: Props) {
+export default function PainelFiltros({
+  operadoras, municipios, porOperadora, filtros, aoMudar, aoRecolher, rodape, total, saindo,
+}: Props) {
   const regioes = useMemo(() => [...new Set(municipios.map((m) => m.regiao))].sort(), [municipios]);
   const ufs = useMemo(
     () => [...new Set(municipios.filter((m) => !filtros.regiao || m.regiao === filtros.regiao).map((m) => m.uf))].sort(),
@@ -42,6 +62,7 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
     [municipios, filtros.regiao, filtros.uf],
   );
 
+  const { paleta } = useTema();
   const [busca, setBusca] = useState("");
   const [personalizado, setPersonalizado] = useState(false);
   useEffect(() => {
@@ -57,17 +78,29 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
 
   const outroTop = personalizado || !TOPS.includes(filtros.topN);
 
+  const folha = useFolha(aoRecolher);
+  const marcadas = filtros.operadoras.length;
+  const tecnologias = GERACOES.filter((g) => filtros.geracoes & g.bit).map((g) => g.nome);
+  const modo = MODOS.find((m) => m.valor === filtros.modo)!.nome;
+  const municipio = municipios.find((m) => m.codigo === filtros.municipio);
+  const local = municipio ? rotulo(municipio) : filtros.uf || filtros.regiao || "Brasil";
+
   return (
-    <aside className="filtros" aria-label="Filtros">
-      {children}
-      <fieldset>
-        <legend>Operadora</legend>
+    <aside className={`filtros ${folha.classe}${saindo ? " saindo" : ""}`} id="filtros" aria-label="Filtros">
+      {folha.alca}
+      <header className="filtros-topo">
+        <p className="titulo">Sites de telefonia móvel no Brasil</p>
+        <button type="button" onClick={aoRecolher} aria-label="Fechar os filtros" title="Fechar os filtros">
+          <Icone nome="recolher" />
+        </button>
+      </header>
+      <Bloco titulo="Operadora" resumo={marcadas ? `${marcadas} marcada${marcadas > 1 ? "s" : ""}` : "Todas"}>
         <ul className="operadoras">
           {operadoras.map((nome, i) => (
             <li key={nome}>
               <label>
                 <input type="checkbox" checked={filtros.operadoras.includes(i)} onChange={() => alternarOperadora(i)} />
-                <span className="marca" style={{ background: corDaOperadora(nome) }} />
+                <span className="marca" style={{ background: corDaOperadora(nome, paleta) }} />
                 <span className="nome">{nome}</span>
                 <span className="numero">{formatarInteiro(porOperadora[i])}</span>
               </label>
@@ -75,10 +108,9 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
           ))}
         </ul>
         <p className="ajuda">Nenhuma marcada mostra todas. Os números seguem os filtros de local e tecnologia.</p>
-      </fieldset>
+      </Bloco>
 
-      <fieldset>
-        <legend>Tecnologia</legend>
+      <Bloco titulo="Tecnologia" resumo={tecnologias.length ? `${modo} ${tecnologias.join(", ")}` : "Todas"}>
         <div className="grupo">
           {GERACOES.map((g) => (
             <button key={g.nome} type="button" aria-pressed={(filtros.geracoes & g.bit) !== 0}
@@ -96,10 +128,9 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
           ))}
         </div>
         <p className="ajuda">{descreverTecnologia(filtros.geracoes, filtros.modo)}</p>
-      </fieldset>
+      </Bloco>
 
-      <fieldset>
-        <legend>Local</legend>
+      <Bloco titulo="Local" resumo={local}>
         <label className="campo">Região
           <select value={filtros.regiao} onChange={(e) => aoMudar({ regiao: e.target.value, uf: "", municipio: "" })}>
             <option value="">Todas</option>
@@ -124,10 +155,9 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
             {opcoes.map((m) => <option key={m.codigo} value={rotulo(m)} />)}
           </datalist>
         </label>
-      </fieldset>
+      </Bloco>
 
-      <fieldset>
-        <legend>Maiores municípios (população)</legend>
+      <Bloco titulo="Maiores municípios" resumo={filtros.topN ? `Top ${filtros.topN}` : "Todos"}>
         <div className="grupo">
           {TOPS.map((n) => (
             <button key={n} type="button" aria-pressed={!outroTop && filtros.topN === n}
@@ -150,10 +180,14 @@ export default function PainelFiltros({ operadoras, municipios, porOperadora, fi
             <option value="uf">Dentro de cada estado</option>
           </select>
         </label>
-      </fieldset>
+      </Bloco>
 
       <button type="button" className="limpar" onClick={() => { setPersonalizado(false); aoMudar(FILTROS_INICIAIS); }}>
         Limpar filtros
+      </button>
+      <p className="ajuda rodape">{rodape}</p>
+      <button type="button" className="ver-sites" onClick={aoRecolher}>
+        Ver {formatarInteiro(total)} sites
       </button>
     </aside>
   );

@@ -7,7 +7,7 @@
 
 BEGIN;
 
-TRUNCATE estacao, site, cobertura, municipio, carga;
+TRUNCATE emissao, estacao, site, cobertura, municipio, carga;
 
 \copy municipio FROM 'dados/municipios.csv' WITH (FORMAT csv, HEADER true)
 
@@ -35,6 +35,8 @@ FROM site_csv;
 INSERT INTO estacao (numero, site_id)
 SELECT unnest(string_to_array(estacoes, '|')), site_id FROM site_csv;
 
+\copy emissao FROM 'dados/emissoes.csv' WITH (FORMAT csv, HEADER true)
+
 \copy cobertura FROM 'dados/cobertura.csv' WITH (FORMAT csv, HEADER true)
 
 INSERT INTO carga (referencia_sites) VALUES (:'referencia');
@@ -47,4 +49,5 @@ ANALYZE;
 SELECT 'municipio' AS tabela, count(*) AS linhas FROM municipio
 UNION ALL SELECT 'site', count(*) FROM site
 UNION ALL SELECT 'estacao', count(*) FROM estacao
+UNION ALL SELECT 'emissao', count(*) FROM emissao
 UNION ALL SELECT 'cobertura', count(*) FROM cobertura;

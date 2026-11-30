@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { indiceDeEstacoes, normalizarEstacao, sitesDoLocal } from "../lib/busca.ts";
+import { interpretarBusca, indiceDeEstacoes, normalizarEstacao, sitesDoLocal } from "../lib/busca.ts";
 import type { Sites } from "../lib/filtro.ts";
 
 test("numero aceita espacos, pontos e texto ao redor", () => {
@@ -20,4 +20,26 @@ test("o site encontrado vem antes dos vizinhos do mesmo local", () => {
   };
   assert.deepEqual(sitesDoLocal(sites, 1), [1, 0]);
   assert.deepEqual(sitesDoLocal(sites, 2), [2]);
+});
+
+const cidades = [
+  ["3550308", "São Paulo", "SP"], ["2610707", "Paulista", "PE"], ["2509909", "Paulista", "PB"],
+  ["3143906", "Muriaé", "MG"],
+].map(([codigo, nome, uf]) => ({ codigo, nome, uf, regiao: "", populacao: 1, rank: 1, rankUf: 1 }));
+
+test("numeros sao estacao e texto e municipio", () => {
+  assert.deepEqual(interpretarBusca(" 1.014.473.184 ", cidades), { tipo: "estacao", numero: "1014473184" });
+  assert.deepEqual(interpretarBusca("muriae", cidades), { tipo: "municipio", codigo: "3143906" });
+  assert.deepEqual(interpretarBusca("Paulista (PB)", cidades), { tipo: "municipio", codigo: "2509909" });
+  assert.deepEqual(interpretarBusca("sao p", cidades), { tipo: "municipio", codigo: "3550308" });
+});
+
+test("busca vazia, ambigua ou desconhecida explica o motivo", () => {
+  const motivo = (t: string) => {
+    const r = interpretarBusca(t, cidades);
+    return r.tipo === "invalida" ? r.motivo : "";
+  };
+  assert.match(motivo("  "), /Digite/);
+  assert.match(motivo("paulista"), /mais de um/);
+  assert.match(motivo("Atlântida"), /não encontrado/);
 });

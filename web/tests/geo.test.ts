@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { participacaoPorArea } from "../lib/analise.ts";
 import { FILTROS_INICIAIS, type Municipio, type Sites } from "../lib/filtro.ts";
-import { centro, escalasDosPontos, projetar, raioProporcional } from "../lib/geo.ts";
+import { linkGoogleMaps, centro, escalasDosPontos, projetar, raioProporcional } from "../lib/geo.ts";
 
 const quadrado = (x: number, y: number, lado: number) =>
   [[x, y], [x + lado, y], [x + lado, y + lado], [x, y + lado], [x, y]];
@@ -49,4 +49,9 @@ test("projecao encaixa o desenho na largura", () => {
   const d = projetar([g], 100);
   assert.equal(d.altura, 100);
   assert.ok(d.caminho(g).startsWith("M0.0,100.0L100.0,100.0"));
+});
+
+test("link do Google Maps leva a coordenada do site", () => {
+  assert.equal(linkGoogleMaps(-21.14503, -42.3641),
+    "https://www.google.com/maps/search/?api=1&query=-21.14503%2C-42.3641");
 });

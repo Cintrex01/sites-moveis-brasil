@@ -7,6 +7,10 @@ Como refazer este projeto usando os CSVs prontos de `dados/` como base, sem baix
 > trechos de Flask e Angular **ainda não foram executados**. Trate-os como ponto de partida e valide cada
 > fase com os critérios de aceite.
 
+O que mudou desde o primeiro envio está no [registro de mudanças](../CHANGELOG.md). Quem já tinha um banco
+criado com a versão anterior precisa criar a tabela `emissao` (ver `banco/esquema.sql`) antes de rodar a
+carga de novo.
+
 ## Sumário
 
 1. [Arquitetura](#1-arquitetura)
@@ -23,8 +27,9 @@ Como refazer este projeto usando os CSVs prontos de `dados/` como base, sem baix
 ## 1. Arquitetura
 
 ```
-dados/*.csv ──psql──> PostgreSQL ──SQL──> API Flask (/api) ──JSON──> Angular + MapLibre
-dados/*.geojson ───────────────────────────────────────────────────> assets do Angular
+dados/*.csv ──psql──> PostgreSQL ──SQL──> API Flask (/api) ──JSON──────> Angular + MapLibre
+                          └──blocos.py──> sites.pmtiles (arquivo estático) ──┘
+dados/*.geojson ──────────────────────────────────────> assets do Angular
 ```
 
 | Hoje (neste repositório) | No projeto novo |
@@ -33,7 +38,9 @@ dados/*.geojson ─────────────────────�
 | `pipeline/export_web.py` (gera JSON) | `banco/carregar.sql` + API |
 | `web/lib/filtro.ts`, `analise.ts`, `cobertura.ts` | SQL chamado pela API |
 | `web/lib/dados.ts` | Serviço HTTP do Angular |
-| `web/lib/geo.ts`, `visual.ts` | Copiar para o Angular (TypeScript puro) |
+| `web/lib/geo.ts`, `visual.ts`, `tema.ts`, `pontos.ts`, `emissoes.ts`, `busca.ts`, `folha.ts`, `animacao.ts` | Copiar para o Angular (TypeScript puro) |
+| `pipeline/blocos.py` | Rodar ao fim de cada carga do banco |
+| `web/app/globals.css` | Base dos estilos: temas, layout, celular e animações |
 | `web/lib/endereco.ts` | Query params do Angular Router |
 | `web/lib/csv.ts`, `exportacao.ts` | Endpoints de exportação no Flask |
 | `web/components/*.tsx` | Componentes Angular |
@@ -86,6 +93,17 @@ Um site é **operadora + coordenada** (arredondada em 5 casas, cerca de 1 m).
 | `metros_fora_municipio` | Distância até o município declarado (vazio se não conferido) |
 | `fora_do_municipio` | Mais de 500 m fora |
 
+### `emissoes.csv` (740.386 linhas)
+
+Combinações distintas de frequência e largura de banda de cada site (tabela `emissao`).
+
+| Coluna | Significado |
+|---|---|
+| `site_id` | Site em `sites.csv` |
+| `geracao` | 2G, 3G, 4G ou 5G (pode vir vazia) |
+| `tx_mhz`, `rx_mhz` | Frequências de transmissão e recepção da estação, em MHz |
+| `largura_mhz` | Largura de banda em MHz, lida da designação de emissão (`10M0` = 10 MHz, `200K` = 0,2) |
+
 ### `municipios.csv` (5.571 linhas)
 
 Código, nome, UF, região, regiões imediata e intermediária, DDD, população e posição no ranking por
@@ -135,6 +153,7 @@ Conferência esperada ao fim da carga:
 | `municipio` | 5.571 |
 | `site` | 111.508 |
 | `estacao` | 114.459 |
+| `emissao` | 740.386 |
 | `cobertura` | 233.940 |
 
 ## 5. Backend com Flask
@@ -168,10 +187,10 @@ Os filtros são os mesmos da URL do painel atual:
 | Endpoint | Resposta |
 |---|---|
 | `GET /api/opcoes` | Operadoras (da com mais sites para a com menos), municípios, data da base e período da cobertura |
-| `GET /api/resumo` | Totais dos cartões e contagem por operadora |
+| `GET /api/resumo` | Totais exibidos sobre o mapa e contagem por operadora |
 | `GET /api/mapa?nivel=uf\|municipio` | Por área: recorte, base, população e cobertura |
-| `GET /api/pontos` | Sites para a visão de pontos, com limite de área (`bbox`) |
-| `GET /api/sites/<site_id>` | Detalhes de um site e dos vizinhos no mesmo local |
+| `GET /api/pontos` | Opcional: pontos por área (`bbox`). O painel atual usa [blocos](#pontos-em-blocos-pmtiles) |
+| `GET /api/sites/<site_id>` | Detalhes de um site, suas frequências (`emissao`) e os vizinhos no mesmo local |
 | `GET /api/estacoes/<numero>` | Site de uma estação (busca) |
 | `GET /api/comparativo` | Tabela por operadora e divisão por estado |
 | `GET /api/lacunas?tipo=sem5g` | Lista de municípios da lacuna |
@@ -368,7 +387,18 @@ def estacao(numero):
     return jsonify(linhas[0])
 ```
 
-Compacte as respostas (gzip no Nginx ou IIS): a visão de pontos de uma área grande é volumosa.
+As frequências são buscadas só ao abrir um site:
+
+```sql
+SELECT geracao, tx_mhz, rx_mhz, largura_mhz FROM emissao
+WHERE site_id = %s ORDER BY geracao DESC, tx_mhz;
+```
+
+Na tela, mais de três frequências com a mesma geração e largura (comum no 2G) viram um intervalo; ver
+`web/lib/emissoes.ts`.
+
+Compacte as respostas (gzip no Nginx ou IIS). Se usar `/api/pontos` no lugar dos blocos, as respostas de
+áreas grandes são volumosas.
 
 ### Comparativo
 
@@ -502,15 +532,15 @@ flask --app app:criar_app run --port 5000                    # somente desenvolv
 ```bash
 ng new frontend --routing --style=css
 cd frontend
-npm install maplibre-gl
+npm install maplibre-gl pmtiles
 ```
 
 Use componentes standalone e signals.
 
 ```
 src/app/
-  nucleo/       api.service.ts, filtros.service.ts, geo.ts, visual.ts
-  painel/       filtros, busca-estacao, mapa, mapas-operadora, detalhe-sites
+  nucleo/       api.service.ts, filtros.service.ts, tema.service.ts e os .ts copiados de web/lib
+  painel/       menu, filtros, busca, mapa, mapas-operadora, detalhe-sites, carregamento
   relatorios/   comparativo, lacunas
   sobre/
 ```
@@ -583,15 +613,65 @@ Registre `provideHttpClient()` na configuração da aplicação. Ao buscar dados
   tipo `text/javascript`, senão o mapa fica em branco.
 - Importe `maplibre-gl/dist/maplibre-gl.css` nos estilos e dê ao contêiner `position: absolute; inset: 0`
   com seletor mais específico que o do MapLibre.
-- Fundo: `https://tiles.openfreemap.org/styles/positron`.
-- Áreas: fonte GeoJSON com `promoteId: "codarea"` e cores aplicadas por `setFeatureState`.
+- Fundo: `https://tiles.openfreemap.org/styles/positron` (claro) e `.../styles/dark` (escuro).
+- Áreas: fonte GeoJSON com `promoteId: "codarea"` e cores aplicadas por `setFeatureState`. Baixe a malha de
+  municípios só quando uma visão precisar dela.
 - Use `web/components/Mapa.tsx` como referência direta: as chamadas do MapLibre são as mesmas.
+- Adicione suas camadas no evento `style.load` (esperar `load` atrasa os dados).
 
-| Situação | Nível automático |
-|---|---|
-| Município escolhido ou zoom ≥ 8,5 | Pontos (`/api/pontos` com a área visível) |
-| Estado escolhido ou zoom ≥ 5,5 | Municípios |
-| Demais | Estados |
+O mapa abre nos **pontos (sites)**; não há troca automática de nível pelo zoom. As visões de estados,
+municípios e por operadora são escolhidas por botão. Clicar em um estado abre os municípios dele, e clicar
+em um município abre os sites.
+
+### Pontos em blocos (PMTiles)
+
+O painel não monta os pontos no navegador: lê `sites.pmtiles`, um arquivo único com os pontos já cortados
+por zoom. No mesmo computador de teste, abrir a visão de sites do Brasil caiu de 2,3 s para 0,7 s, e filtrar
+uma operadora de 0,6 s para 0,2 s (os dois lados com a ordem de desenho corrigida).
+
+**Gerar a partir do banco**, ao fim de cada carga (mesma consulta serve para o PostgreSQL):
+
+```python
+# gerar_blocos.py, na raiz do repositorio:
+#   pip install mapbox-vector-tile pmtiles "psycopg[binary]"
+import os
+import sys
+
+import psycopg
+from psycopg.rows import dict_row
+
+sys.path.insert(0, "pipeline")
+import blocos
+
+CONSULTA = """
+WITH operadora_ordem AS (
+    SELECT operadora, row_number() OVER (ORDER BY count(*) DESC, operadora) - 1 AS op
+    FROM site GROUP BY operadora
+)
+SELECT s.site_id AS id, s.lat, s.lon, s.local_id AS local, o.op, s.geracoes AS mask,
+       m.codigo_ibge AS mun, m.uf, m.regiao, m.rank_pop AS rank, m.rank_pop_uf AS "rankUf"
+FROM site s
+JOIN municipio m USING (codigo_ibge)
+JOIN operadora_ordem o USING (operadora)
+ORDER BY m.uf, s.codigo_ibge, s.operadora, s.lat, s.lon, s.site_id
+"""
+
+with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as conexao:
+    sites = conexao.execute(CONSULTA).fetchall()
+print(blocos.escrever(sites, "sites.pmtiles"), "blocos")
+```
+
+- A ordem das operadoras (`op`) precisa ser a mesma de `/api/opcoes`.
+- A propriedade `i` é a posição na consulta; use `id` (o `site_id`) para pedir os detalhes à API.
+- Com `id` em cada ponto o arquivo fica com cerca de 40 MB (18 MB no painel atual, que não o leva). A
+  consulta foi conferida com DuckDB sobre os CSVs; **não foi executada no PostgreSQL**.
+- **Servir:** como arquivo estático. O servidor precisa aceitar pedidos parciais (`Range`) e não deve
+  comprimir esse arquivo; os blocos já vêm comprimidos.
+- **Ler:** `maplibregl.addProtocol("pmtiles", new Protocol().tile)` e uma fonte `vector` com
+  `url: "pmtiles://<endereço>/sites.pmtiles?v=<versão>"`, `source-layer` igual a `sites`.
+- **Filtrar e abrir os anéis:** `web/lib/pontos.ts` (`filtroDosPontos`, `escalaDosPontos`, `ordemDosPontos`).
+- **Ordem de desenho:** use poucos valores distintos em `circle-sort-key`; um por ponto trava a página.
+- **Atualizar:** mude a versão no endereço quando o conteúdo mudar.
 
 ### Visualização
 
@@ -607,13 +687,60 @@ Cores: VIVO `#b0359c`, CLARO `#eb6834`, TIM `#2a78d6`, demais `#6f6d67`. Sem sit
 `#86b6ef`, `#5598e7`, `#2a78d6`, `#1c5cab`, `#104281`. As cores de operadora foram validadas para
 daltonismo; sempre mostre legenda ou nome junto.
 
-Raio dos pontos por zoom: 4 → 1,3; 8 → 2,5; 12 → 5; 16 → 9, multiplicado por `escala`. No clique, aceite
-uma folga de 14 px e junte os sites a até 4 px do mais próximo.
+Raio dos pontos por zoom: 4 → 1,4; 8 → 3,4; 12 → 5,6; 16 → 9, multiplicado pela escala dos anéis. No
+clique, aceite uma folga de 14 px e junte os sites a até 4 px do mais próximo.
 
-### Busca por estação
+### Temas
 
-Remova os não dígitos, chame `/api/estacoes/{numero}`, limpe os filtros, selecione o município, voe até o
-ponto com zoom 16, abra o detalhe e destaque o número. Em 404, avise que a estação não foi encontrada.
+O padrão segue o aparelho (`prefers-color-scheme`), com escolha manual guardada no navegador
+(`web/lib/tema.ts`). Aplique o atributo `data-tema` no `<html>` por um script no `index.html`, antes do
+primeiro desenho, para a tela não piscar clara.
+
+| Item | Claro | Escuro |
+|---|---|---|
+| VIVO / CLARO / TIM | `#b0359c` / `#eb6834` / `#2a78d6` | `#c057ac` / `#d95926` / `#3987e5` |
+| Demais operadoras | `#6f6d67` | `#8f8d86` |
+
+No escuro a rampa é invertida (o maior valor é o mais claro). Os ajustes de cor das ruas, rios, divisas e
+nomes do mapa escuro estão em `web/lib/visual.ts`; as variáveis de interface, em `web/app/globals.css`.
+Troque o estilo do mapa preservando a posição.
+
+### Layout e celular
+
+- **Computador:** menu lateral estreito; filtros em blocos recolhíveis que flutuam sobre a esquerda do mapa
+  (o mapa não muda de tamanho); busca e níveis no alto à esquerda; copiar link e exportar no alto à direita;
+  legenda e totais embaixo.
+- **Celular (até 800 px):** menu em gaveta (☰); filtros e detalhe sobem de baixo, com alça de arrastar
+  (`lib/folha.ts`); só um painel por vez; tabelas de três colunas ou mais viram um cartão por linha
+  (`useTabelasEmpilhaveis.ts`, no Angular uma diretiva). Áreas de toque de pelo menos 44 px e campos com
+  fonte de 16 px.
+
+### Fluidez e acessibilidade
+
+- Tela de abertura até o primeiro `idle` do mapa, com tempo máximo caso o mapa de fundo não responda.
+- Véu sobre o mapa ao recriá-lo e faixa de atividade quando o download passa de 0,3 s.
+- Painéis animam a entrada e a saída (no Angular, `@angular/animations` ou classes CSS). Respeite
+  `prefers-reduced-motion`.
+- `Esc` fecha os painéis; o foco entra no detalhe ao abrir e volta ao fechar; ofereça um atalho de teclado
+  para a busca; torne a interface inerte enquanto a tela de abertura a cobre.
+
+### Detalhe do site
+
+Botões para alternar entre operadoras do mesmo ponto; resumo; um cartão por tecnologia (`porTecnologia` em
+`lib/emissoes.ts`); licenciamento e infraestrutura recolhidos; três atalhos: Google Maps
+(`linkGoogleMaps`, com `target="_blank"` e `rel="noopener noreferrer"`), copiar coordenada e copiar o link do
+site (`?estacao=<número>`, que na abertura executa a busca por estação). O clique no Google Maps envia a
+coordenada ao Google: avalie se isso é aceitável quando a tela mostrar dados internos.
+
+### Busca
+
+Um campo para os dois casos (`interpretarBusca` em `lib/busca.ts`):
+
+- **Números** (aceitando espaços e pontos): chame `/api/estacoes/{numero}`, limpe os filtros, selecione o
+  município, voe até o ponto com zoom 16, abra o detalhe e destaque o número. Em 404, avise que a estação não
+  foi encontrada.
+- **Texto:** município, sem diferenciar acentos; mantenha operadora e tecnologia e limpe os demais filtros de
+  local.
 
 ## 7. Regras de negócio
 
@@ -680,7 +807,8 @@ WHERE proximo.metros <= 100;
 2. Um servidor web entrega o Angular e encaminha `/api` para o Flask:
    - **Linux:** Nginx + `gunicorn "app:criar_app()"` (`pip install gunicorn`).
    - **Windows:** IIS (ou Nginx) + `waitress-serve --call app:criar_app` (`pip install waitress`).
-3. Configure o fallback para `index.html` (rotas do Angular), gzip e o tipo MIME de `.mjs`.
+3. Configure o fallback para `index.html` (rotas do Angular), gzip e o tipo MIME de `.mjs`. Sirva
+   `sites.pmtiles` sem compressão e com suporte a `Range` (o Nginx já aceita em arquivos estáticos).
 4. Não use o servidor de desenvolvimento do Flask em produção.
 5. Coloque a autenticação da empresa na frente da aplicação.
 6. Guarde a senha do banco em variável de ambiente ou cofre, nunca no código.
@@ -694,8 +822,8 @@ hospede os tiles internamente ou mostre só as malhas do IBGE sobre fundo liso. 
 | Fase | Entrega | Pronto quando |
 |---|---|---|
 | 1. Banco | Esquema e carga | Contagens da seção 4 e resultados abaixo |
-| 2. API | Resumo, mapa, pontos, estação | Testes com `pytest` reproduzindo os números |
-| 3. Mapa | Filtros, mapa, detalhe, busca | Mesmo comportamento do painel atual |
+| 2. API e blocos | Resumo, mapa, estação, detalhes e `sites.pmtiles` | Testes com `pytest` reproduzindo os números |
+| 3. Interface | Layout, temas, celular, filtros, mapa, detalhe e busca | Mesmo comportamento do painel atual |
 | 4. Análises | Comparativo, lacunas, cobertura, CSV | Números iguais aos do painel atual |
 | 5. Produção | Servidor, autenticação, atualização | Acesso interno funcionando |
 

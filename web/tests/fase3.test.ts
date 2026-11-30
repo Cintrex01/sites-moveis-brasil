@@ -1,3 +1,4 @@
+import { estacaoDoEndereco, linkDoSite } from "../lib/endereco.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analisarLacunas, comparar } from "../lib/analise.ts";
@@ -86,4 +87,12 @@ test("url: padrao fica vazio e valores invalidos sao ignorados", () => {
     deQuery("op=NADA,&uf=XX&mun=1&top=-3&tec=99&modo=x&aba=y&cor=z&lacuna=w", operadoras, municipios),
     ESTADO_INICIAL,
   );
+});
+
+test("link de um site leva so o numero da estacao", () => {
+  const link = linkDoSite("https://exemplo.test/", "1014473184");
+  assert.equal(link, "https://exemplo.test/?estacao=1014473184");
+  assert.equal(estacaoDoEndereco(new URL(link).search), "1014473184");
+  assert.equal(estacaoDoEndereco("?estacao=abc"), "");
+  assert.equal(estacaoDoEndereco(""), "");
 });

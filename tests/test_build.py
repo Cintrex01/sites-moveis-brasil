@@ -13,14 +13,14 @@ COLUMNS = [
     "Número Estação", "Empresa Estação", "Latitude decimal", "Longitude decimal", "Geração",
     "Faixa Estação", "Tipo de Tecnologia 5G", "ClassInfraFisica", "Data Primeiro Licenciamento",
     "Data Licenciamento", "EnderecoEstacao", "EndNumero", "EndBairro", "Código IBGE",
-    "Código Nacional",
+    "Código Nacional", "FreqTxMHz", "FreqRxMHz", "Designação Emissão",
 ]
 
 
 def line(station, operator="VIVO", lat="-23.5", lon="-46.6", gen="4G", band="1800", infra="",
-         first="01/02/2015", ibge="", ddd=""):
+         first="01/02/2015", ibge="", ddd="", tx="1830", rx="1735", emission="10M0G7W"):
     return [station, operator, lat, lon, gen, band, "", infra, first, "01/03/2024",
-            "RUA A", "1", "CENTRO", ibge, ddd]
+            "RUA A", "1", "CENTRO", ibge, ddd, tx, rx, emission]
 
 
 def city(code, name):
@@ -109,6 +109,31 @@ def test_population_ranking_and_cities_without_sites(result):
     assert con.execute("SELECT municipio, rank_pop, ddd FROM municipios ORDER BY rank_pop").fetchall() == [
         ("São Paulo", 1, "11"), ("Campinas", 2, None), ("Adamantina", 3, None)]
     assert report["municipios_sem_site"] == 1
+
+
+def test_bandwidth_comes_from_emission_designation(tmp_path):
+    write_raw(tmp_path, [
+        line("1", ibge="3550308", tx="788", rx="733", emission="10M0G7W"),
+        line("1", ibge="3550308", tx="788", rx="733", emission="10M0D7W"),  # mesma largura
+        line("1", gen="2G", tx="945.2", rx="900.2", emission="200KG7W"),
+        line("1", gen="3G", tx="2112.5", rx="1922.5", emission="2M50G7W"),
+        line("1", gen="5G", tx="3550", rx="3550", emission="100MG7W"),
+        line("1", gen="4G", tx="2630", rx="", emission=""),
+    ])
+    build(tmp_path, tmp_path / "out", min_stations=1)
+    path = (tmp_path / "out" / "emissoes.parquet").as_posix()
+    assert duckdb.connect().execute(
+        f"SELECT geracao, tx_mhz, rx_mhz, largura_mhz FROM '{path}' ORDER BY tx_mhz").fetchall() == [
+        ("4G", 788.0, 733.0, 10.0), ("2G", 945.2, 900.2, 0.2), ("3G", 2112.5, 1922.5, 2.5),
+        ("4G", 2630.0, None, None), ("5G", 3550.0, 3550.0, 100.0)]
+
+
+def test_municipality_tie_is_deterministic(tmp_path):
+    write_raw(tmp_path, [line("1", ibge="3550308"), line("2", ibge="3509502")])
+    build(tmp_path, tmp_path / "out", min_stations=1)
+    path = (tmp_path / "out" / "sites.parquet").as_posix()
+    assert duckdb.connect().execute(
+        f"SELECT codigo_ibge, municipio_divergente FROM '{path}'").fetchall() == [("3509502", True)]
 
 
 def test_validation_blocks_output(tmp_path):

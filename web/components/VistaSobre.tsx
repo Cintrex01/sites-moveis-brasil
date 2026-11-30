@@ -2,6 +2,7 @@
 
 import type { Dados } from "../lib/dados.ts";
 import { formatarInteiro } from "../lib/visual.ts";
+import { useTabelasEmpilhaveis } from "./useTabelasEmpilhaveis.ts";
 
 // Ao mudar o tratamento em pipeline/ ou os calculos em lib/, atualize os textos desta pagina.
 
@@ -49,7 +50,9 @@ const CAMPOS_ESTACOES: [string, string][] = [
   ["Empresa Estação", "Operadora"],
   ["Latitude decimal, Longitude decimal", "Posição do site"],
   ["Geração", "2G, 3G, 4G ou 5G"],
-  ["Faixa Estação", "Frequência em MHz"],
+  ["Faixa Estação", "Faixa em MHz"],
+  ["FreqTxMHz, FreqRxMHz", "Frequências de transmissão e recepção, no detalhe do site"],
+  ["Designação Emissão", "Largura de banda, lida dos quatro primeiros caracteres"],
   ["Tipo de Tecnologia 5G", "Modalidade do 5G (SA, NSA)"],
   ["ClassInfraFisica", "Tipo de infraestrutura"],
   ["Data Primeiro Licenciamento, Data Licenciamento", "Primeiro e último licenciamento do site"],
@@ -72,10 +75,12 @@ const TECNOLOGIAS: [string, string, string][] = [
   ["Processamento", "Python 3.13", "Download e preparação dos arquivos"],
   ["Processamento", "DuckDB 2.0", "Limpeza, agregação e geração de arquivos Parquet"],
   ["Processamento", "NumPy 2", "Conferência das coordenadas contra os contornos"],
+  ["Processamento", "mapbox-vector-tile e PMTiles", "Blocos de pontos por zoom, em um único arquivo"],
   ["Processamento", "pytest 9", "Testes do tratamento de dados"],
   ["Aplicação", "Next.js 16 e React 19", "Interface, publicada como site estático"],
   ["Aplicação", "TypeScript 5.9", "Filtros, cálculos e exportação"],
   ["Aplicação", "MapLibre GL JS 6", "Mapa interativo"],
+  ["Aplicação", "PMTiles 4", "Leitura apenas dos blocos de pontos da área visível"],
   ["Aplicação", "HTML e CSS", "Tabelas e gráficos de barras, sem biblioteca de gráficos"],
   ["Aplicação", "Executor de testes do Node.js", "Testes dos filtros e cálculos"],
 ];
@@ -94,6 +99,7 @@ function TabelaDeCampos({ linhas }: { linhas: [string, string][] }) {
 }
 
 export default function VistaSobre({ dados }: { dados: Dados }) {
+  const bloco = useTabelasEmpilhaveis<HTMLDivElement>();
   const { meta, cobertura, municipios } = dados;
   const q = meta.qualidade;
   const atualizacao = meta.atualizacaoAnatel
@@ -102,7 +108,7 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
   const n = (v: number) => formatarInteiro(v);
 
   return (
-    <div className="relatorio sobre">
+    <div className="relatorio sobre" ref={bloco}>
       <section>
         <h2>O que este painel mostra</h2>
         <p>
@@ -200,6 +206,8 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
             ponto formam um só site.</li>
           <li>A coordenada é comparada com o contorno do município declarado (malha de qualidade máxima).
             Sites a mais de 500 m dele são sinalizados no detalhe e no CSV, sem mudar de município.</li>
+          <li>No detalhe, as frequências são as combinações distintas de todas as estações do site. Mais de
+            três com a mesma geração e largura aparecem resumidas em um intervalo.</li>
           <li>Na cobertura, códigos que não são municípios (massas d’água) são descartados.</li>
           <li>O processamento é interrompido se faltarem registros demais ou se houver percentuais inválidos.</li>
         </ol>

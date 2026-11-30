@@ -1,0 +1,115 @@
+# Registro de mudanças
+
+## Segunda versão (30/11/2026)
+
+Comparação com o primeiro envio (`656d6b0`). Os totais da base não mudaram: 111.508 sites, 105.670 locais
+físicos e 114.459 estações.
+
+### Resumo
+
+| Área | Antes | Agora |
+|---|---|---|
+| Visão inicial | Automática (estados, municípios ou sites conforme o zoom) | Sites (pontos); as demais por botão |
+| Pontos do mapa | Montados no navegador a cada filtro | Blocos vetoriais (PMTiles), filtrados no próprio mapa |
+| Layout | Cabeçalho, cartões e filtros fixos | Mapa em tela cheia, menu lateral, controles flutuantes |
+| Celular | Colunas empilhadas | Layout próprio, com menu ☰ e painéis que sobem de baixo |
+| Tema | Claro | Claro e escuro |
+| Detalhe do site | Lista de campos | Cartões por tecnologia, frequências e atalhos |
+| Busca | Número de estação | Número de estação ou município |
+| Testes | 29 da web e 14 de Python | 57 da web e 18 de Python |
+
+### Dados e processamento
+
+- **Frequências e largura de banda** de cada site: nova saída `emissoes.parquet` e novo arquivo
+  `dados/emissoes.csv` (740.386 linhas). A largura é lida dos quatro primeiros caracteres da designação de
+  emissão (`10M0` = 10 MHz, `200K` = 200 kHz).
+- **Desempate de município:** com estações declaradas em dois municípios, em empate, cada execução podia
+  escolher um diferente. Agora vale o menor código do IBGE. Quatro sites mudaram de município em relação ao
+  primeiro envio, todos a no máximo 167 m do contorno do novo.
+- **Blocos de pontos:** `pipeline/blocos.py` gera `sites.pmtiles` (zooms 0 a 12, cerca de 18 MB).
+- **Detalhes em blocos de 500 sites**, no lugar de um arquivo por estado.
+- Dependências novas: `mapbox-vector-tile` e `pmtiles` (Python) e `pmtiles` (npm).
+
+### Desempenho
+
+Medições locais, em um único computador, sem a demora da internet. Servem para comparar, não como garantia.
+
+| Medida | Antes | Depois |
+|---|---|---|
+| Abrir a visão de sites do Brasil | 4,5 a 5,6 s | 0,7 s |
+| Filtrar uma operadora | 1,3 s | 0,2 s |
+| Remover o filtro | 3,4 s | 0,6 s |
+| Página travada ao abrir a visão de sites | cerca de 2,5 s | nenhuma tarefa acima de 50 ms |
+| Mapa por estados até os círculos aparecerem | cerca de 1,2 s | cerca de 0,37 s |
+
+- **Causa principal da lentidão:** a ordem de desenho dava um valor diferente a cada ponto, e o mapa fazia
+  um desenho por ponto. Agora são poucos grupos. Só essa correção levava a abertura a 2,4 s; os blocos
+  levaram a 0,7 s.
+- O código do mapa é baixado junto com os dados, os dados entram assim que o estilo do mapa fica pronto e a
+  malha de municípios só é processada quando usada.
+- No site publicado, o detalhe de um site testado transferiu 23 KB.
+- Custo: a visão de sites baixa blocos (cerca de 1 MB para abrir o Brasil na prévia publicada), e a
+  hospedagem precisa aceitar pedidos parciais (`Range`).
+
+### Mapa
+
+- O modo **Automático** foi removido. O mapa abre em **Sites**; Estados, Municípios e Por operadora são
+  escolhidos por botão. Clicar em um estado abre os municípios; em um município, os sites.
+- Anéis de operadoras no mesmo local continuam acompanhando os filtros, agora calculados pelo próprio mapa.
+- Pontos um pouco maiores nos zooms intermediários.
+
+### Busca
+
+- Campo único sobre o mapa: números são tratados como **estação**; texto, como **município** (com ou sem
+  acento), com sugestões.
+- A busca por estação limpa os filtros; a por município mantém operadora e tecnologia.
+
+### Detalhe do site
+
+- Botões para alternar entre as operadoras de um mesmo ponto.
+- Resumo com operadora, tecnologias, endereço, município, estações e coordenada.
+- Atalhos: **Google Maps** (outra aba), **copiar coordenada** e **copiar link do site**.
+- Link compartilhável `?estacao=<número>`, que abre o painel direto no site.
+- Um cartão por tecnologia com faixas e maior largura de banda; a tabela de frequências abre no cartão.
+  Mais de três frequências de mesma geração e largura viram um intervalo.
+- Seções recolhíveis de licenciamento e infraestrutura; avisos de coordenada sempre visíveis.
+
+### Visual
+
+- **Temas claro e escuro:** o padrão segue o aparelho, com troca no menu. Cores de operadora próprias para o
+  escuro, validadas para daltonismo; mapa de fundo escuro com ruas, rios, divisas e nomes realçados.
+- **Layout:** menu lateral, filtros recolhíveis em blocos com resumo do que está em uso, totais compactos,
+  ações no canto do mapa e legenda recolhível.
+- **Celular (até 800 px):** menu em gaveta, painéis que sobem de baixo para filtros e detalhes (com alça
+  para arrastar), botões de pelo menos 44 px e tabelas transformadas em cartões.
+- **Fluidez:** tela de abertura com progresso até o mapa terminar o primeiro desenho, véu ao trocar de tema,
+  faixa de atividade enquanto chegam blocos, painéis que animam ao abrir e fechar, totais que contam até o
+  novo valor. Respeita a opção de reduzir movimento do aparelho.
+- **Teclado:** `Esc` fecha os painéis, o foco entra no detalhe e volta ao fechar, atalho "Ir para a busca".
+
+### Organização do código
+
+| Arquivo novo | Para quê |
+|---|---|
+| `pipeline/blocos.py` | Gera o `sites.pmtiles` |
+| `web/lib/pontos.ts` | Filtros, anéis e ordem de desenho dos pontos |
+| `web/lib/emissoes.ts` | Frequências agrupadas por tecnologia |
+| `web/lib/tema.ts` | Preferência de tema |
+| `web/lib/folha.ts`, `animacao.ts` | Gesto dos painéis e contagem dos totais |
+| `web/components/Menu.tsx`, `Busca.tsx`, `Icone.tsx` | Menu, busca única e ícones |
+| `web/components/Tema.tsx`, `Carregamento.tsx`, `Numero.tsx` | Tema, tela de abertura e totais animados |
+| `web/components/use*.ts(x)` | Tela estreita, presença animada, painéis, tabelas e malha de municípios |
+
+`web/components/BuscaEstacao.tsx` foi substituído por `Busca.tsx`.
+
+### O que não foi testado
+
+- Os scripts de PostgreSQL e os trechos de Flask e Angular do guia **ainda não foram executados**.
+- Leitor de tela e teste sistemático em aparelhos reais: o layout de celular foi conferido em telas
+  simuladas no navegador.
+- Exportação de CSV pela interface depois da mudança de layout (a montagem do arquivo tem testes).
+
+## Primeira versão
+
+Painel com mapa, comparativo, lacunas, cobertura, exportação em CSV, busca por estação, dados de base em
+`dados/` e guia de replicação.

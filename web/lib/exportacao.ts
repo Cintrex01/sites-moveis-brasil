@@ -13,7 +13,7 @@ export async function csvDosSites(dados: Dados, indices: number[]): Promise<stri
   const { meta, sites, municipios } = dados;
   const linhas: Celula[][] = await Promise.all(indices.map(async (i) => {
     const m = municipios[sites.mun[i]];
-    const d = await carregarDetalhe(meta, m.uf, i);
+    const d = await carregarDetalhe(meta, i);
     return [
       meta.operadoras[sites.op[i]], m.codigo, m.nome, m.uf, m.regiao, m.populacao, m.rank,
       sites.lat[i], sites.lon[i],

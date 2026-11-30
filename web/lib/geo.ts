@@ -58,6 +58,11 @@ export function escalasDosPontos(sites: Sites, indices: number[]): Map<number, n
   return escalas;
 }
 
+/** Endereco do Google Maps com um marcador na coordenada. */
+export function linkGoogleMaps(lat: number, lon: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lon}`;
+}
+
 export interface Desenho {
   largura: number;
   altura: number;

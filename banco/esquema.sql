@@ -49,6 +49,16 @@ CREATE TABLE estacao (
 );
 CREATE INDEX estacao_site_idx ON estacao (site_id);
 
+-- combinacoes distintas de frequencia e largura de banda de cada site
+CREATE TABLE emissao (
+    site_id     text NOT NULL REFERENCES site ON DELETE CASCADE,
+    geracao     text,             -- 2G, 3G, 4G, 5G
+    tx_mhz      double precision, -- transmissao da estacao
+    rx_mhz      double precision, -- recepcao da estacao
+    largura_mhz double precision
+);
+CREATE INDEX emissao_site_idx ON emissao (site_id);
+
 -- estimativa da Anatel por municipio; a operadora 'Todas' e a uniao de todas
 CREATE TABLE cobertura (
     codigo_ibge         text NOT NULL REFERENCES municipio,

@@ -10,7 +10,7 @@ export const ABAS = {
   sobre: "Sobre os dados",
 } as const;
 export type Aba = keyof typeof ABAS;
-export type EscolhaNivel = "auto" | "uf" | "municipio" | "pontos" | "operadoras";
+export type EscolhaNivel = "pontos" | "uf" | "municipio" | "operadoras";
 
 export interface Estado {
   filtros: Filtros;
@@ -25,7 +25,7 @@ export const ESTADO_INICIAL: Estado = {
   filtros: FILTROS_INICIAIS,
   aba: "mapa",
   metrica: "sites",
-  nivel: "auto",
+  nivel: "pontos",
   lacuna: "sem5g",
   sinal: "5G",
 };
@@ -81,8 +81,18 @@ export function deQuery(query: string, operadoras: string[], municipios: Municip
     },
     aba: um("aba", Object.keys(ABAS) as Aba[], "mapa"),
     metrica: um("cor", ["sites", "habitantes", "participacao", "cobertura", "coberturaArea"], "sites"),
-    nivel: um("nivel", ["auto", "uf", "municipio", "pontos", "operadoras"], "auto"),
+    nivel: um("nivel", ["pontos", "uf", "municipio", "operadoras"], "pontos"),
     lacuna: um("lacuna", Object.keys(LACUNAS) as TipoLacuna[], "sem5g"),
     sinal: um("sinal", Object.keys(SINAIS) as Sinal[], "5G"),
   };
 }
+
+/** Estacao pedida por um link de site (?estacao=123); "" quando nao ha. */
+export function estacaoDoEndereco(query: string): string {
+  const valor = new URLSearchParams(query).get("estacao") ?? "";
+  return /^\d{1,12}$/.test(valor) ? valor : "";
+}
+
+/** Link que abre o painel direto em um site. */
+export const linkDoSite = (base: string, estacao: string): string =>
+  `${base}?estacao=${encodeURIComponent(estacao)}`;

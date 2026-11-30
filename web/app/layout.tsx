@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SCRIPT_DO_TEMA } from "../lib/tema.ts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,7 +9,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // o script do cabecalho define data-tema antes de o React assumir a pagina
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_DO_TEMA }} />
+      </head>
       <body>{children}</body>
     </html>
   );

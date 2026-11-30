@@ -5,6 +5,7 @@ import { LACUNAS, SINAL_DA_LACUNA, type Lacunas, type TipoLacuna } from "../lib/
 import { SINAIS } from "../lib/cobertura.ts";
 import type { Municipio } from "../lib/filtro.ts";
 import { formatarInteiro, formatarPercentual } from "../lib/visual.ts";
+import { useTabelasEmpilhaveis } from "./useTabelasEmpilhaveis.ts";
 
 const PAGINA = 100;
 
@@ -31,6 +32,7 @@ export default function VistaLacunas({
   aoAbrir: (codigo: string) => void;
 }) {
   const [limite, setLimite] = useState(PAGINA);
+  const bloco = useTabelasEmpilhaveis<HTMLElement>();
   useEffect(() => setLimite(PAGINA), [lacunas]);
   const { linhas } = lacunas;
   const sinal = SINAL_DA_LACUNA[tipo];
@@ -38,7 +40,7 @@ export default function VistaLacunas({
   const nomeDoSinal = sinal === "Todas" ? "qualquer tecnologia" : sinal;
 
   return (
-    <section>
+    <section ref={bloco}>
       <div className="grupo" role="group" aria-label="Tipo de lacuna">
         {(Object.keys(LACUNAS) as TipoLacuna[]).map((t) => (
           <button key={t} type="button" aria-pressed={tipo === t} onClick={() => aoMudarTipo(t)}>

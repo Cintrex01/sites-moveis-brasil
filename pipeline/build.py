@@ -1,4 +1,4 @@
-"""Transforma as fontes brutas nas tabelas sites.parquet e municipios.parquet.
+"""Transforma as fontes brutas nas tabelas sites.parquet, municipios.parquet e emissoes.parquet.
 
 Definicao de site: operadora + local (coordenada arredondada em 5 casas, ~1 m).
 Local fisico: a coordenada, independentemente da operadora.
@@ -122,14 +122,22 @@ JOIN estacao_coordenada c USING (estacao)
 LEFT JOIN estacao_municipio m USING (estacao)
 GROUP BY l.estacao;
 
+-- municipio do site: o de mais estacoes; no empate, o menor codigo (mode() variava entre execucoes)
+CREATE TABLE site_municipio AS
+SELECT operadora, lat, lon, first(codigo_ibge ORDER BY n DESC, codigo_ibge) AS codigo_ibge
+FROM (SELECT operadora, lat, lon, codigo_ibge, count(*) AS n FROM estacoes
+      WHERE codigo_ibge IS NOT NULL GROUP BY ALL)
+GROUP BY operadora, lat, lon;
+
 CREATE TABLE site_base AS
 SELECT operadora, lat, lon,
        list(estacao ORDER BY estacao) AS estacoes,
        count(*)::INTEGER AS n_estacoes,
-       mode(codigo_ibge) AS codigo_ibge,
+       any_value(s.codigo_ibge) AS codigo_ibge,
        bool_or(coord_divergente) AS coord_divergente,
-       bool_or(municipio_divergente) OR count(DISTINCT codigo_ibge) > 1 AS municipio_divergente
-FROM estacoes
+       bool_or(municipio_divergente) OR count(DISTINCT e.codigo_ibge) > 1 AS municipio_divergente
+FROM estacoes e
+LEFT JOIN site_municipio s USING (operadora, lat, lon)
 GROUP BY operadora, lat, lon;
 
 -- atributos de todas as linhas das estacoes do site
@@ -150,6 +158,29 @@ SELECT e.operadora, e.lat, e.lon,
 FROM estacoes e
 JOIN linhas l USING (estacao)
 GROUP BY e.operadora, e.lat, e.lon;
+"""
+
+
+# uma linha por combinacao distinta de frequencia e largura de banda em cada site. A largura vem dos
+# quatro primeiros caracteres da designacao de emissao: a letra da unidade ocupa o lugar da virgula
+# (10M0 = 10,0 MHz; 200K = 200 kHz)
+EMISSOES_SQL = """
+CREATE TABLE emissoes AS
+WITH linha AS (
+    SELECT DISTINCT "Número Estação" AS estacao, "Geração" AS geracao,
+           round(try_cast("FreqTxMHz" AS DOUBLE), 4) AS tx_mhz,
+           round(try_cast("FreqRxMHz" AS DOUBLE), 4) AS rx_mhz,
+           regexp_extract(left("Designação Emissão", 4), '^([0-9]+)([HKMG])([0-9]*)$',
+                          ['inteiro', 'unidade', 'fracao']) AS d
+    FROM bruto
+)
+SELECT DISTINCT s.site_id, l.geracao, l.tx_mhz, l.rx_mhz,
+       round(try_cast(concat(l.d.inteiro, '.', coalesce(nullif(l.d.fracao, ''), '0')) AS DOUBLE)
+             * CASE l.d.unidade WHEN 'H' THEN 0.000001 WHEN 'K' THEN 0.001
+                                WHEN 'M' THEN 1 WHEN 'G' THEN 1000 END, 6)::DOUBLE AS largura_mhz
+FROM linha l
+JOIN estacoes e USING (estacao)
+JOIN sites s ON s.operadora = e.operadora AND s.lat = e.lat AND s.lon = e.lon;
 """
 
 
@@ -284,6 +315,7 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
     con.execute(MUNICIPIOS_SQL)
     con.execute(SITES_SQL)
     con.execute(_final_sites_sql())
+    con.execute(EMISSOES_SQL)
     _check_municipality(con, raw / "malha_conferencia.geojson")
 
     report = _quality_report(con)
@@ -293,7 +325,8 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
     _validate(report, min_stations, max_missing)
 
     # grava em arquivo temporario para nao deixar saida pela metade
-    for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge")):
+    for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge"),
+                         ("emissoes", "site_id, geracao, tx_mhz, rx_mhz, largura_mhz")):
         partial = out / f"{table}.parquet.part"
         target = partial.as_posix().replace("'", "''")
         con.execute(f"COPY (SELECT * FROM {table} ORDER BY {order}) TO '{target}' "
