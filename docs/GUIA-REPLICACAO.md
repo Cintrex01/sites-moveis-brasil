@@ -736,6 +736,9 @@ Mostre o andamento da exportação até o arquivo ser entregue (`lib/download.ts
 `AvisoDeDownload.tsx`); com a API em Flask, use um indicador enquanto a resposta chega. Deixe **Limpar
 filtros** sempre visível: no topo do painel, no rodapé no celular e como atalho sobre o mapa.
 
+O mapa só se aproxima quando um local é **escolhido** (`deveEnquadrar` em `lib/filtro.ts`); remover filtros
+mantém a posição. Um botão **Brasil** volta à visão inicial sem alterar os filtros.
+
 ### Detalhe do site
 
 Botões para alternar entre operadoras do mesmo ponto; resumo; um cartão por tecnologia (`porTecnologia` em

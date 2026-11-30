@@ -5,12 +5,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 import { carregarMalhaMunicipios, type Dados, type Malha } from "../lib/dados.ts";
-import type { Filtros } from "../lib/filtro.ts";
+import { deveEnquadrar, type Filtros, type Local } from "../lib/filtro.ts";
 import { centro } from "../lib/geo.ts";
 import { escalaDosPontos, filtroDosPontos, ordemDosPontos } from "../lib/pontos.ts";
 import { corDaOperadora } from "../lib/visual.ts";
 import { useTema } from "./Tema.tsx";
 import { TELA_ESTREITA } from "./useTelaEstreita.ts";
+import Icone from "./Icone.tsx";
 import { useMalhaMunicipios } from "./useMalhaMunicipios.ts";
 
 maplibre.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -412,15 +413,18 @@ export default function Mapa(props: Props) {
   // aproxima o mapa quando a selecao geografica muda
   const { regiao, uf, municipio } = filtros;
   // ultima selecao atendida: evita reaproximar quando o mapa e apenas recriado
-  const alvoAtendido = useRef("||");
+  const localAtendido = useRef<Local>({ regiao: "", uf: "", municipio: "" });
   // so um municipio selecionado depende da malha para aproximar
   const malhaDoAlvo = municipio ? malha : null;
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!pronto || !mapa) return;
     mapa.setFilter("selecao", ["==", ["get", "codarea"], municipio]);
-    const chave = `${regiao}|${uf}|${municipio}`;
-    if (chave === alvoAtendido.current) return;
+    const local = { regiao, uf, municipio };
+    if (!deveEnquadrar(localAtendido.current, local)) {
+      localAtendido.current = local;
+      return;
+    }
     let alvo: Malha["features"] = [];
     if (municipio) {
       if (!malhaDoAlvo) return;
@@ -432,7 +436,7 @@ export default function Mapa(props: Props) {
         .map((m) => m.codigo.slice(0, 2)));
       alvo = dados.malhaUfs.features.filter((f) => codigos.has(f.properties.codarea));
     }
-    alvoAtendido.current = chave;
+    localAtendido.current = local;
     // com o mapa ainda coberto, vai direto: nao ha o que animar
     mapa.fitBounds(limites(alvo) ?? BRASIL,
       { padding: margens(mapa.getContainer()), duration: jaDesenhado.current ? 900 : 0, maxZoom: 12 });
@@ -480,6 +484,11 @@ export default function Mapa(props: Props) {
     };
   }, [pronto, ufDetalhada, malha]);
 
+  const verBrasil = () => {
+    const mapa = mapaRef.current;
+    if (mapa) mapa.fitBounds(BRASIL, { padding: margens(mapa.getContainer()), duration: 900 });
+  };
+
   // vem depois dos demais efeitos: o primeiro "idle" ja inclui filtros, cores e enquadramento
   useEffect(() => {
     const mapa = mapaRef.current;
@@ -501,6 +510,11 @@ export default function Mapa(props: Props) {
   return (
     <div className="mapa">
       <div ref={recipiente} className="mapa-tela" />
+      <button type="button" className="ver-brasil" onClick={verBrasil}
+        title="Ver o Brasil inteiro, mantendo os filtros">
+        <Icone nome="casa" />
+        <span><span className="so-leitor">Ver o </span>Brasil</span>
+      </button>
       <div className={desenhado || erro ? "veu oculto" : "veu"} aria-hidden="true"><span /></div>
       <div className={ocupado && desenhado ? "atividade ligada" : "atividade"} aria-hidden="true"><span /></div>
       {erro && <p className="aviso" role="alert">{erro}</p>}

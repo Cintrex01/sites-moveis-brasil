@@ -1,5 +1,11 @@
 # Registro de mudanças
 
+## Posição do mapa (30/11/2026)
+
+- **Limpar filtros** e voltar uma lista de local para "Todos" mantêm a posição do mapa. Escolher um local
+  continua aproximando.
+- Botão **Brasil** no mapa: volta à visão inicial sem alterar os filtros.
+
 ## Exportação e filtros (30/11/2026)
 
 - **Aviso de download:** mostra o progresso (partes recebidas), a montagem do arquivo e, ao final, nome,

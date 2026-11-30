@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
+import { deveEnquadrar,
   FILTROS_INICIAIS,
   agregar,
   atendeTecnologia,
@@ -86,4 +86,18 @@ test("classes por quantil", () => {
 test("rotulos da legenda", () => {
   assert.deepEqual(rotulosDasClasses([3, 4, 9], String, true), ["até 3", "4", "5 a 9"]);
   assert.deepEqual(rotulosDasClasses([0.5, 1], String, false), ["até 0.5", "acima de 0.5 até 1"]);
+});
+
+test("o mapa se aproxima ao escolher um local, e nao ao remover", () => {
+  const nada = { regiao: "", uf: "", municipio: "" };
+  const mg = { ...nada, uf: "MG" };
+  const muriae = { ...mg, municipio: "3143906" };
+  assert.ok(deveEnquadrar(nada, mg));
+  assert.ok(deveEnquadrar(mg, muriae));
+  assert.ok(deveEnquadrar(muriae, { ...nada, uf: "SP" }));
+  assert.ok(deveEnquadrar(mg, { ...nada, regiao: "Sul" }));
+  assert.ok(!deveEnquadrar(muriae, nada)); // limpar filtros
+  assert.ok(!deveEnquadrar(muriae, mg)); // tirar so o municipio
+  assert.ok(!deveEnquadrar({ ...mg, regiao: "Sudeste" }, { ...nada, regiao: "Sudeste" }));
+  assert.ok(!deveEnquadrar(nada, nada));
 });

@@ -36,7 +36,8 @@ O mapa base vem do [OpenFreeMap](https://openfreemap.org) e precisa de internet.
   (`detalhes/<bloco>.json`).
 - **Temas:** claro e escuro; segue o aparelho, com troca no menu (`web\lib\tema.ts`; cores em `visual.ts`).
 - **Exportação:** um aviso mostra o progresso até o arquivo ser entregue ao navegador.
-- **Limpar filtros:** no topo do painel (no rodapé, no celular) e como atalho sobre o mapa.
+- **Limpar filtros:** no topo do painel (no rodapé, no celular) e como atalho sobre o mapa. Mantém a
+  posição do mapa; o botão **Brasil** volta à visão inicial sem mexer nos filtros.
 - **Celular (até 800 px):** menu ☰, painéis que sobem de baixo e tabelas em cartões.
 - **Movimento e teclado:** tela de abertura, transições (respeitando a opção de reduzir movimento), `Esc`
   fecha os painéis.

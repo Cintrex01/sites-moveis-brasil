@@ -95,6 +95,13 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .limpar-atalho { display: flex; align-items: center; gap: 8px; border-color: var(--destaque); border-radius: 18px; color: var(--destaque); font-weight: 600; box-shadow: var(--sombra); animation: subir-leve var(--transicao) var(--curva); }
 .limpar-atalho b { min-width: 20px; border-radius: 10px; background: var(--destaque-fundo); color: #fff; font-size: 12px; line-height: 20px; }
 
+/* volta a visao inicial, acima dos botoes de zoom */
+.ver-brasil { position: absolute; z-index: 3; right: 10px; bottom: 112px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-color: var(--linha); border-radius: 18px; background: var(--superficie); font-size: 13px; box-shadow: var(--sombra); transition: right var(--transicao) var(--curva); }
+.ver-brasil .icone { width: 16px; height: 16px; }
+@media (min-width: 801px) {
+  .area-mapa.com-detalhe .ver-brasil { right: 350px; }
+}
+
 /* aviso de exportacao */
 .aviso-download { position: fixed; z-index: 40; left: 50%; bottom: 84px; translate: -50% 0; display: flex; align-items: flex-start; gap: 12px; width: min(420px, calc(100vw - 24px)); padding: 14px 16px; background: var(--superficie); border: 1px solid var(--destaque); border-radius: 14px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); animation: subir-leve var(--transicao) var(--curva); }
 .aviso-download.saindo { animation: sumir var(--transicao) forwards; pointer-events: none; }
@@ -427,7 +434,9 @@ body, .menu, .filtros, .filtros-topo, .detalhe, .legenda, .totais, .niveis, .sel
   .seletores label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
   .seletores select { min-width: 0; }
 
-  .canto-direito { top: auto; right: 10px; bottom: 178px; max-height: 36%; }
+  .canto-direito { top: auto; right: 10px; bottom: 228px; max-height: 32%; }
+  .ver-brasil { bottom: 174px; padding: 0 14px; border-radius: 24px; }
+  .com-detalhe .ver-brasil { display: none; }
   .canto-direito .acoes { display: none; }
   .canto-direito .tabela summary { min-height: 28px; line-height: 28px; }
   /* no toque o zoom e feito com os dedos */

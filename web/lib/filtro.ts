@@ -51,6 +51,16 @@ export interface Sites {
   local: number[]; // sites no mesmo local fisico tem o mesmo numero
 }
 
+export type Local = Pick<Filtros, "regiao" | "uf" | "municipio">;
+
+/**
+ * O mapa so se aproxima quando um local e escolhido. Remover um filtro de local (limpar, ou voltar
+ * uma lista para "Todos") mantem a posicao em que a pessoa esta.
+ */
+export function deveEnquadrar(anterior: Local, novo: Local): boolean {
+  return (["regiao", "uf", "municipio"] as const).some((c) => novo[c] !== "" && novo[c] !== anterior[c]);
+}
+
 export function atendeGeografia(m: Municipio, f: Filtros): boolean {
   if (f.regiao && m.regiao !== f.regiao) return false;
   if (f.uf && m.uf !== f.uf) return false;
