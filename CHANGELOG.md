@@ -1,5 +1,19 @@
 # Registro de mudanças
 
+## Teste no PostgreSQL e correções (30/11/2026)
+
+Os scripts de banco foram executados pela primeira vez, num PostgreSQL 16.1 em Windows. A carga e as
+consultas reproduziram os números do painel (111.508 sites, 114.459 estações, 740.386 frequências e 233.940
+linhas de cobertura). Duas correções saíram do teste:
+
+- **A carga bloqueava a aplicação:** uma consulta feita durante a carga esperou 19 s. `carregar.sql` passou
+  a usar `DELETE` em vez de `TRUNCATE`; nas três cargas repetidas, a maior espera foi de 0,33 s. Em troca, o
+  banco cresce de cerca de 170 MB para 250 a 330 MB.
+- **Permissão ao atualizar:** num banco da primeira versão, o usuário `sites_app` não lia a tabela nova. Há
+  agora o `banco/atualizar-v2.sql`, e o guia define a permissão padrão para tabelas criadas depois.
+
+Continuam sem execução o Flask, o Angular e a geração dos blocos a partir do banco.
+
 ## Segunda versão (30/11/2026)
 
 Comparação com o primeiro envio (`656d6b0`). Os totais da base não mudaram: 111.508 sites, 105.670 locais

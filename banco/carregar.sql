@@ -7,7 +7,14 @@
 
 BEGIN;
 
-TRUNCATE emissao, estacao, site, cobertura, municipio, carga;
+-- DELETE em vez de TRUNCATE: a aplicacao continua lendo os dados anteriores ate o COMMIT.
+-- A ordem respeita as chaves estrangeiras.
+DELETE FROM emissao;
+DELETE FROM estacao;
+DELETE FROM site;
+DELETE FROM cobertura;
+DELETE FROM municipio;
+DELETE FROM carga;
 
 \copy municipio FROM 'dados/municipios.csv' WITH (FORMAT csv, HEADER true)
 
@@ -43,7 +50,8 @@ INSERT INTO carga (referencia_sites) VALUES (:'referencia');
 
 COMMIT;
 
-ANALYZE;
+-- libera para reuso o espaco das linhas apagadas e atualiza as estatisticas
+VACUUM ANALYZE municipio, site, estacao, emissao, cobertura, carga;
 
 -- conferencia: com os arquivos originais, ver os valores esperados no guia
 SELECT 'municipio' AS tabela, count(*) AS linhas FROM municipio

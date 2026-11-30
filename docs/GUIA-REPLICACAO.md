@@ -2,14 +2,14 @@
 
 Como refazer este projeto usando os CSVs prontos de `dados/` como base, sem baixar nada da Anatel.
 
-> **O que já foi conferido:** os CSVs e as consultas de `banco/consultas.sql` foram executados com DuckDB e
-> reproduzem os números do painel atual. Os scripts de PostgreSQL (`esquema.sql`, `carregar.sql`) e os
-> trechos de Flask e Angular **ainda não foram executados**. Trate-os como ponto de partida e valide cada
-> fase com os critérios de aceite.
+> **O que já foi conferido:** num **PostgreSQL 16.1 em Windows**, com os CSVs deste repositório, foram
+> executados `esquema.sql`, `carregar.sql`, `atualizar-v2.sql`, `consultas.sql`, as consultas SQL deste guia
+> (inclusive a dos blocos e a do cruzamento com um cadastro fictício) e o usuário somente leitura. Os números
+> bateram com os do painel. **Ainda não foram executados** o código Python e TypeScript deste guia (Flask,
+> Angular e geração dos blocos a partir do banco). Valide cada fase com os critérios de aceite.
 
 O que mudou desde o primeiro envio está no [registro de mudanças](../CHANGELOG.md). Quem já tinha um banco
-criado com a versão anterior precisa criar a tabela `emissao` (ver `banco/esquema.sql`) antes de rodar a
-carga de novo.
+criado com a primeira versão deve rodar `banco/atualizar-v2.sql` antes da carga.
 
 ## Sumário
 
@@ -49,7 +49,7 @@ Estrutura sugerida:
 
 ```
 projeto/
-  banco/      esquema.sql, carregar.sql, consultas.sql
+  banco/      esquema.sql, carregar.sql, atualizar-v2.sql, consultas.sql
   dados/      CSVs e malhas
   backend/    app/ (Flask), tests/
   frontend/   Angular
@@ -137,6 +137,10 @@ psql -v ON_ERROR_STOP=1 -d sites -f banco/carregar.sql
 
 No Windows, os mesmos comandos funcionam no PowerShell com o `bin` do PostgreSQL no `PATH`.
 
+No teste, a carga levou de 30 a 40 segundos e **a aplicação pode continuar consultando**: ela vê os dados
+anteriores até a carga terminar. Se algum arquivo tiver erro, nada muda. O banco ocupa cerca de 170 MB na
+primeira carga e de 250 a 330 MB depois de cargas repetidas. Não rode duas cargas ao mesmo tempo.
+
 Crie um usuário **somente leitura** para a aplicação (defina a senha fora do repositório, com `\password`):
 
 ```sql
@@ -144,6 +148,8 @@ CREATE ROLE sites_app LOGIN;
 GRANT CONNECT ON DATABASE sites TO sites_app;
 GRANT USAGE ON SCHEMA public TO sites_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO sites_app;
+-- vale para as tabelas que este mesmo usuario criar depois
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO sites_app;
 ```
 
 Conferência esperada ao fim da carga:
@@ -664,7 +670,7 @@ print(blocos.escrever(sites, "sites.pmtiles"), "blocos")
 - A ordem das operadoras (`op`) precisa ser a mesma de `/api/opcoes`.
 - A propriedade `i` é a posição na consulta; use `id` (o `site_id`) para pedir os detalhes à API.
 - Com `id` em cada ponto o arquivo fica com cerca de 40 MB (18 MB no painel atual, que não o leva). A
-  consulta foi conferida com DuckDB sobre os CSVs; **não foi executada no PostgreSQL**.
+  consulta foi executada no PostgreSQL; a geração do arquivo foi testada só a partir dos CSVs.
 - **Servir:** como arquivo estático. O servidor precisa aceitar pedidos parciais (`Range`) e não deve
   comprimir esse arquivo; os blocos já vêm comprimidos.
 - **Ler:** `maplibregl.addProtocol("pmtiles", new Protocol().tile)` e uma fonte `vector` com
