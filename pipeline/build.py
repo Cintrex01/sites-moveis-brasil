@@ -165,14 +165,21 @@ GROUP BY e.operadora, e.lat, e.lon;
 # quatro primeiros caracteres da designacao de emissao: a letra da unidade ocupa o lugar da virgula
 # (10M0 = 10,0 MHz; 200K = 200 kHz)
 EMISSOES_SQL = """
+-- le o texto antes de converter: convertendo direto na leitura, o DuckDB tenta tipar a coluna do CSV
+-- e para nos textos invalidos do arquivo ("nan", "#N/A")
+CREATE TABLE emissao_texto AS
+SELECT DISTINCT "Número Estação" AS estacao, "Geração" AS geracao, "FreqTxMHz" AS tx,
+       "FreqRxMHz" AS rx, left("Designação Emissão", 4) AS designacao
+FROM bruto;
+
 CREATE TABLE emissoes AS
 WITH linha AS (
-    SELECT DISTINCT "Número Estação" AS estacao, "Geração" AS geracao,
-           round(try_cast("FreqTxMHz" AS DOUBLE), 4) AS tx_mhz,
-           round(try_cast("FreqRxMHz" AS DOUBLE), 4) AS rx_mhz,
-           regexp_extract(left("Designação Emissão", 4), '^([0-9]+)([HKMG])([0-9]*)$',
-                          ['inteiro', 'unidade', 'fracao']) AS d
-    FROM bruto
+    SELECT estacao, geracao,
+           -- "nan" viraria um numero invalido, que nao existe em JSON
+           CASE WHEN isfinite(try_cast(tx AS DOUBLE)) THEN round(try_cast(tx AS DOUBLE), 4) END AS tx_mhz,
+           CASE WHEN isfinite(try_cast(rx AS DOUBLE)) THEN round(try_cast(rx AS DOUBLE), 4) END AS rx_mhz,
+           regexp_extract(designacao, '^([0-9]+)([HKMG])([0-9]*)$', ['inteiro', 'unidade', 'fracao']) AS d
+    FROM emissao_texto
 )
 SELECT DISTINCT s.site_id, l.geracao, l.tx_mhz, l.rx_mhz,
        round(try_cast(concat(l.d.inteiro, '.', coalesce(nullif(l.d.fracao, ''), '0')) AS DOUBLE)

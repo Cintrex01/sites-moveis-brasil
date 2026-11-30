@@ -1,5 +1,20 @@
 # Registro de mudanças
 
+## Exportação e filtros (30/11/2026)
+
+- **Aviso de download:** mostra o progresso (partes recebidas), a montagem do arquivo e, ao final, nome,
+  quantidade e tamanho; em caso de erro, permite tentar de novo.
+- **Limpar filtros** passou para o topo do painel, com a quantidade em uso; no celular fica no rodapé, ao lado
+  de "Ver sites"; com o painel fechado, aparece como atalho sobre o mapa.
+
+## Correção: exportação e detalhe de alguns sites (30/11/2026)
+
+O arquivo da Anatel traz o texto `nan` em algumas frequências de recepção, que viravam um número inválido.
+Com 18 valores assim, em 10 sites, **5 dos 224 blocos de detalhes** eram recusados pelo navegador: a
+exportação dos sites falhava e os sites desses blocos não mostravam os detalhes. Agora o valor fica vazio, e
+a exportação para a web interrompe se surgir um número inválido. Em `dados/emissoes.csv` mudaram essas 18
+linhas.
+
 ## Teste no PostgreSQL e correções (30/11/2026)
 
 Os scripts de banco foram executados pela primeira vez, num PostgreSQL 16.1 em Windows. A carga e as

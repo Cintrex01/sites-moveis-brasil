@@ -730,6 +730,12 @@ Troque o estilo do mapa preservando a posição.
 - `Esc` fecha os painéis; o foco entra no detalhe ao abrir e volta ao fechar; ofereça um atalho de teclado
   para a busca; torne a interface inerte enquanto a tela de abertura a cobre.
 
+### Exportação e limpar filtros
+
+Mostre o andamento da exportação até o arquivo ser entregue (`lib/download.ts` e
+`AvisoDeDownload.tsx`); com a API em Flask, use um indicador enquanto a resposta chega. Deixe **Limpar
+filtros** sempre visível: no topo do painel, no rodapé no celular e como atalho sobre o mapa.
+
 ### Detalhe do site
 
 Botões para alternar entre operadoras do mesmo ponto; resumo; um cartão por tecnologia (`porTecnologia` em

@@ -25,6 +25,7 @@ interface Props {
   rodape: ReactNode; // datas das fontes
   total: number; // sites no recorte, mostrado no botao do celular
   saindo: boolean; // animando o fechamento
+  ativos: number; // grupos de filtro em uso
 }
 
 const MODOS: { valor: ModoTecnologia; nome: string }[] = [
@@ -48,7 +49,7 @@ function Bloco({ titulo, resumo, children }: { titulo: string; resumo: string; c
 }
 
 export default function PainelFiltros({
-  operadoras, municipios, porOperadora, filtros, aoMudar, aoRecolher, rodape, total, saindo,
+  operadoras, municipios, porOperadora, filtros, aoMudar, aoRecolher, rodape, total, saindo, ativos,
 }: Props) {
   const regioes = useMemo(() => [...new Set(municipios.map((m) => m.regiao))].sort(), [municipios]);
   const ufs = useMemo(
@@ -84,6 +85,10 @@ export default function PainelFiltros({
   const modo = MODOS.find((m) => m.valor === filtros.modo)!.nome;
   const municipio = municipios.find((m) => m.codigo === filtros.municipio);
   const local = municipio ? rotulo(municipio) : filtros.uf || filtros.regiao || "Brasil";
+  const limpar = () => {
+    setPersonalizado(false);
+    aoMudar(FILTROS_INICIAIS);
+  };
 
   return (
     <aside className={`filtros ${folha.classe}${saindo ? " saindo" : ""}`} id="filtros" aria-label="Filtros">
@@ -93,6 +98,10 @@ export default function PainelFiltros({
         <button type="button" onClick={aoRecolher} aria-label="Fechar os filtros" title="Fechar os filtros">
           <Icone nome="recolher" />
         </button>
+        <div className="situacao">
+          <span>{ativos === 0 ? "Nenhum filtro em uso" : `${ativos} filtro${ativos > 1 ? "s" : ""} em uso`}</span>
+          <button type="button" className="limpar" onClick={limpar} disabled={ativos === 0}>Limpar filtros</button>
+        </div>
       </header>
       <Bloco titulo="Operadora" resumo={marcadas ? `${marcadas} marcada${marcadas > 1 ? "s" : ""}` : "Todas"}>
         <ul className="operadoras">
@@ -182,13 +191,13 @@ export default function PainelFiltros({
         </label>
       </Bloco>
 
-      <button type="button" className="limpar" onClick={() => { setPersonalizado(false); aoMudar(FILTROS_INICIAIS); }}>
-        Limpar filtros
-      </button>
       <p className="ajuda rodape">{rodape}</p>
-      <button type="button" className="ver-sites" onClick={aoRecolher}>
-        Ver {formatarInteiro(total)} sites
-      </button>
+      <div className="rodape-da-folha">
+        <button type="button" onClick={limpar} disabled={ativos === 0}>Limpar filtros</button>
+        <button type="button" className="ver-sites" onClick={aoRecolher}>
+          Ver {formatarInteiro(total)} sites
+        </button>
+      </div>
     </aside>
   );
 }

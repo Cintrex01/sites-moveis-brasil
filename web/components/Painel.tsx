@@ -9,6 +9,7 @@ import {
 import { sitesDoLocal } from "../lib/busca.ts";
 import { raioProporcional } from "../lib/geo.ts";
 import { carregarDados, carregarEstacoes, type Dados } from "../lib/dados.ts";
+import type { Andamento } from "../lib/download.ts";
 import { ABAS, deQuery, estacaoDoEndereco, paraQuery, type Aba, type EscolhaNivel } from "../lib/endereco.ts";
 import { baixar, csvDasLacunas, csvDoComparativo, csvDosSites } from "../lib/exportacao.ts";
 import {
@@ -25,6 +26,7 @@ import {
   type MetricaDeSites,
 } from "../lib/filtro.ts";
 import { corDaOperadora, coresDasClasses, formatarInteiro, formatarPercentual } from "../lib/visual.ts";
+import AvisoDeDownload from "./AvisoDeDownload.tsx";
 import Busca from "./Busca.tsx";
 import Carregamento from "./Carregamento.tsx";
 import DetalheSites from "./DetalheSites.tsx";
@@ -331,7 +333,14 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
   }, [aba, dados, adiados, lacuna, nomesMarcados]);
 
   const [aviso, setAviso] = useState("");
-  const [exportando, setExportando] = useState(false);
+  const [download, setDownload] = useState<Andamento | null>(null);
+  const exportando = download?.fase === "baixando" || download?.fase === "montando";
+  // o aviso de arquivo entregue some sozinho; o de erro fica ate ser fechado
+  useEffect(() => {
+    if (download?.fase !== "pronto") return;
+    const espera = setTimeout(() => setDownload(null), 10_000);
+    return () => clearTimeout(espera);
+  }, [download]);
   useEffect(() => {
     if (!aviso) return;
     const espera = setTimeout(() => setAviso(""), 5000);
@@ -368,15 +377,27 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
   };
 
   const exportar = async () => {
-    setExportando(true);
+    if (exportando) return;
+    setMenuAberto(false);
+    setDownload({ fase: "montando" });
     try {
-      if (comparativo) baixar("comparativo-operadoras.csv", csvDoComparativo(dados, comparativo, municipiosNoLocal));
-      else if (lacunas) baixar(`lacunas-${lacuna}.csv`, csvDasLacunas(dados, lacunas, lacuna));
-      else baixar("sites.csv", await csvDosSites(dados, resultado.indices));
+      let nome = "sites.csv";
+      let linhas = resultado.indices.length;
+      let unidadeDoArquivo = "sites";
+      let conteudo: string;
+      if (comparativo) {
+        [nome, linhas, unidadeDoArquivo] = ["comparativo-operadoras.csv", comparativo.operadoras.length, "operadoras"];
+        conteudo = csvDoComparativo(dados, comparativo, municipiosNoLocal);
+      } else if (lacunas) {
+        [nome, linhas, unidadeDoArquivo] = [`lacunas-${lacuna}.csv`, lacunas.linhas.length, "municípios"];
+        conteudo = csvDasLacunas(dados, lacunas, lacuna);
+      } else {
+        conteudo = await csvDosSites(dados, resultado.indices, setDownload);
+      }
+      const bytes = baixar(nome, conteudo);
+      setDownload({ fase: "pronto", nome, bytes, linhas, unidade: unidadeDoArquivo });
     } catch (e) {
-      setAviso(`Não foi possível exportar: ${(e as Error).message}`);
-    } finally {
-      setExportando(false);
+      setDownload({ fase: "erro", mensagem: (e as Error).message });
     }
   };
 
@@ -404,6 +425,15 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
   const filtrosAtivos = [
     filtros.operadoras.length, filtros.geracoes, filtros.regiao || filtros.uf || filtros.municipio, filtros.topN,
   ].filter(Boolean).length;
+
+  const limparFiltros = () => mudar(FILTROS_INICIAIS);
+  // atalho fora do painel: aparece quando ha filtros e o painel nao esta a vista
+  const atalhoDeLimpar = filtrosAtivos > 0 && !filtrosAbertos && (
+    <button type="button" className="limpar-atalho" onClick={limparFiltros}>
+      <span aria-hidden="true">×</span>
+      Limpar filtros <b>{filtrosAtivos}</b>
+    </button>
+  );
 
   const totais = (
     <dl className="totais">
@@ -436,7 +466,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
         <button type="button" onClick={exportar}
           title={`Exportar CSV (${formatarInteiro(quantidade)} ${unidade})`}
           disabled={exportando || quantidade === 0 || filtros !== adiados}>
-          <Icone nome="baixar" />
+          {exportando ? <i className="giro" aria-hidden="true" /> : <Icone nome="baixar" />}
           <span>{exportando ? "Gerando…" : `CSV (${formatarInteiro(quantidade)} ${unidade})`}</span>
         </button>
       )}
@@ -447,6 +477,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
   // paineis continuam na tela enquanto animam a saida
   const painelDeFiltros = usePresenca(filtrosAbertos && !sobre ? true : null);
   const detalhe = usePresenca(selecao.length > 0 ? selecao : null);
+  const avisoDeDownload = usePresenca(download);
 
   return (
     <div className={classes}>
@@ -463,7 +494,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
       {painelDeFiltros.valor && (
         <PainelFiltros saindo={painelDeFiltros.saindo} operadoras={dados.meta.operadoras} municipios={dados.municipios}
           porOperadora={resultado.porOperadora} filtros={filtros} aoMudar={mudar}
-          aoRecolher={() => abrirFiltros(false)} total={resultado.total}
+          aoRecolher={() => abrirFiltros(false)} total={resultado.total} ativos={filtrosAtivos}
           rodape={<>Anatel: sites de {atualizacao}, cobertura de {dados.cobertura.periodo.replace("-", "/")} ·
             População IBGE {dados.meta.anoPopulacao}</>} />
       )}
@@ -512,6 +543,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
                   )}
                 </div>
               )}
+              {atalhoDeLimpar}
             </div>
 
             <div className="canto-direito">
@@ -604,7 +636,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
           <div className="relatorio" key={aba}>
             <div className="relatorio-topo">
               <BotaoDoMenu aoAbrir={() => setMenuAberto(true)} />
-              {totais}{acoes}
+              {totais}{atalhoDeLimpar}{acoes}
               <button type="button" className="botao-filtros" onClick={() => abrirFiltros(true)}>
                 <Icone nome="filtro" />
                 Filtros{filtrosAtivos > 0 && <b>{filtrosAtivos}</b>}
@@ -621,6 +653,11 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
                 periodo={dados.cobertura.periodo} marcadas={nomesMarcados} />
             )}
           </div>
+        )}
+
+        {avisoDeDownload.valor && (
+          <AvisoDeDownload andamento={avisoDeDownload.valor} saindo={avisoDeDownload.saindo}
+            aoFechar={() => setDownload(null)} aoTentarDeNovo={exportar} />
         )}
 
         {sobre && (

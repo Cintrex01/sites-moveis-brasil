@@ -119,12 +119,15 @@ def test_bandwidth_comes_from_emission_designation(tmp_path):
         line("1", gen="3G", tx="2112.5", rx="1922.5", emission="2M50G7W"),
         line("1", gen="5G", tx="3550", rx="3550", emission="100MG7W"),
         line("1", gen="4G", tx="2630", rx="", emission=""),
+        line("1", gen="3G", tx="2140", rx="nan", emission="5M00G7W"),
+        line("1", gen="3G", tx="2150", rx="#N/A", emission="5M00G7W"),
     ])
     build(tmp_path, tmp_path / "out", min_stations=1)
     path = (tmp_path / "out" / "emissoes.parquet").as_posix()
     assert duckdb.connect().execute(
         f"SELECT geracao, tx_mhz, rx_mhz, largura_mhz FROM '{path}' ORDER BY tx_mhz").fetchall() == [
         ("4G", 788.0, 733.0, 10.0), ("2G", 945.2, 900.2, 0.2), ("3G", 2112.5, 1922.5, 2.5),
+        ("3G", 2140.0, None, 5.0), ("3G", 2150.0, None, 5.0),  # "nan" e "#N/A" viram ausentes
         ("4G", 2630.0, None, None), ("5G", 3550.0, 3550.0, 100.0)]
 
 

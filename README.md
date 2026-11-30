@@ -35,6 +35,8 @@ O mapa base vem do [OpenFreeMap](https://openfreemap.org) e precisa de internet.
   copiar a coordenada e copiar o link do site (`?estacao=<número>`). Os dados vêm em blocos de 500 sites
   (`detalhes/<bloco>.json`).
 - **Temas:** claro e escuro; segue o aparelho, com troca no menu (`web\lib\tema.ts`; cores em `visual.ts`).
+- **Exportação:** um aviso mostra o progresso até o arquivo ser entregue ao navegador.
+- **Limpar filtros:** no topo do painel (no rodapé, no celular) e como atalho sobre o mapa.
 - **Celular (até 800 px):** menu ☰, painéis que sobem de baixo e tabelas em cartões.
 - **Movimento e teclado:** tela de abertura, transições (respeitando a opção de reduzir movimento), `Esc`
   fecha os painéis.

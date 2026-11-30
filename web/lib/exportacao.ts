@@ -5,12 +5,26 @@ import {
 import { SINAIS, tabelaDeCobertura, type Medida } from "./cobertura.ts";
 import { gerarCsv, type Celula } from "./csv.ts";
 import { carregarDetalhe, type Dados } from "./dados.ts";
+import { blocosDosSites, type Andamento } from "./download.ts";
 import { GERACOES } from "./filtro.ts";
 
 const decimal = (v: number, casas = 4) => Number(v.toFixed(casas));
 
-export async function csvDosSites(dados: Dados, indices: number[]): Promise<string> {
+export async function csvDosSites(
+  dados: Dados, indices: number[], aoAvancar: (a: Andamento) => void,
+): Promise<string> {
   const { meta, sites, municipios } = dados;
+  // primeiro baixa os blocos, contando cada um; depois as linhas saem do que ja esta guardado
+  const blocos = blocosDosSites(indices, meta.blocoDetalhes);
+  let feitos = 0;
+  aoAvancar({ fase: "baixando", feitos, total: blocos.length });
+  await Promise.all(blocos.map(async (bloco) => {
+    await carregarDetalhe(meta, bloco * meta.blocoDetalhes);
+    aoAvancar({ fase: "baixando", feitos: ++feitos, total: blocos.length });
+  }));
+  aoAvancar({ fase: "montando" });
+  // deixa a tela mostrar a fase antes do trabalho que a ocupa
+  await new Promise((resolver) => setTimeout(resolver, 60));
   const linhas: Celula[][] = await Promise.all(indices.map(async (i) => {
     const m = municipios[sites.mun[i]];
     const d = await carregarDetalhe(meta, i);
@@ -70,11 +84,15 @@ export function csvDasLacunas(dados: Dados, lacunas: Lacunas, tipo: TipoLacuna):
   );
 }
 
-export function baixar(nome: string, conteudo: string): void {
-  const url = URL.createObjectURL(new Blob([conteudo], { type: "text/csv;charset=utf-8" }));
+/** Entrega o arquivo ao navegador e devolve o tamanho em bytes. */
+export function baixar(nome: string, conteudo: string): number {
+  const arquivo = new Blob([conteudo], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(arquivo);
   const link = document.createElement("a");
   link.href = url;
   link.download = nome;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // arquivos grandes podem demorar a ser lidos pelo navegador
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return arquivo.size;
 }

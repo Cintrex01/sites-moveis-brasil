@@ -22,7 +22,9 @@ BLOCO_DETALHES = 500
 
 
 def _write(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # allow_nan=False: NaN nao existe em JSON e o navegador recusaria o arquivo inteiro
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+                    encoding="utf-8")
 
 
 def export_coverage(con, processed, out, city_codes):
