@@ -8,6 +8,7 @@ import { carregarMalhaMunicipios, type Dados, type Malha } from "../lib/dados.ts
 import { deveEnquadrar, type Filtros, type Local } from "../lib/filtro.ts";
 import { centro } from "../lib/geo.ts";
 import { pontosProximos } from "../lib/busca.ts";
+import { resumoDasOperadoras } from "../lib/dica.ts";
 import { escalaDosPontos, filtroDosPontos, ordemDosPontos } from "../lib/pontos.ts";
 import { corDaOperadora } from "../lib/visual.ts";
 import { useTema } from "./Tema.tsx";
@@ -289,7 +290,7 @@ export default function Mapa(props: Props) {
         const i = indices[0];
         dica.setLngLat([sites.lon[i], sites.lat[i]])
           .setDOMContent(conteudoDaDica(
-            municipios[sites.mun[i]].nome, indices.map((x) => meta.operadoras[sites.op[x]]).join(" · ")))
+            nomeDosMunicipios(sites, municipios, indices), resumoDasOperadoras(sites, indices, meta.operadoras)))
           .addTo(mapa);
       });
       mapa.on("click", (e) => {
@@ -530,6 +531,12 @@ export default function Mapa(props: Props) {
       )}
     </div>
   );
+}
+
+/** O municipio do grupo, ou quantos sao quando o grupo cobre mais de um. */
+function nomeDosMunicipios(sites: Dados["sites"], municipios: Dados["municipios"], indices: number[]): string {
+  const codigos = new Set(indices.map((i) => sites.mun[i]));
+  return codigos.size === 1 ? municipios[sites.mun[indices[0]]].nome : `${codigos.size} municípios`;
 }
 
 function conteudoDaDica(titulo: string, valor: string): HTMLElement {
