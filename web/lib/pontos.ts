@@ -1,15 +1,15 @@
 // Expressoes do MapLibre que aplicam os filtros aos pontos vindos dos blocos (PMTiles).
-import { atendeTecnologia, type Filtros } from "./filtro.ts";
+import { atendeErb, type Filtros } from "./filtro.ts";
 
 export type Expressao = unknown[];
 
-/** Mascaras de tecnologia (0 a 15) que passam no filtro. */
+/** Mascaras de ERB (0 a 31: tecnologias e Ran Sharing) que passam no filtro. */
 function mascarasAceitas(f: Filtros): number[] {
-  return Array.from({ length: 16 }, (_, m) => m).filter((m) => atendeTecnologia(m, f.geracoes, f.modo));
+  return Array.from({ length: 32 }, (_, m) => m).filter((m) => atendeErb(m, f));
 }
 
 /**
- * Valores de "ms" (combinacoes de tecnologia das ERBs de um ponto) com ao menos uma ERB que passa no
+ * Valores de "ms" (combinacoes de tecnologia e Ran Sharing das ERBs de um ponto) com ao menos uma ERB que passa no
  * filtro. O MapLibre nao tem operacoes de bits, entao a lista sai pronta daqui.
  */
 export function conjuntosAceitos(f: Filtros, conjuntos: number[]): number[] {
@@ -26,7 +26,7 @@ export function filtroDosPontos(f: Filtros, conjuntos: number[]): Expressao {
   if (f.municipio) igual("mun", f.municipio);
   if (f.topN > 0) condicoes.push(["<=", ["get", f.topEscopo === "uf" ? "rankUf" : "rank"], f.topN]);
   if (f.operadoras.length) condicoes.push(["in", ["get", "op"], ["literal", f.operadoras]]);
-  if (f.geracoes) condicoes.push(["in", ["get", "ms"], ["literal", conjuntosAceitos(f, conjuntos)]]);
+  if (f.geracoes || f.ranSharing) condicoes.push(["in", ["get", "ms"], ["literal", conjuntosAceitos(f, conjuntos)]]);
   return ["all", ...condicoes];
 }
 

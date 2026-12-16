@@ -16,6 +16,8 @@ OUT = ROOT / "data" / "processed"
 
 # bit de cada geracao em geracoes_mask: permite os filtros "contem", "apenas" e "exata"
 BITS = {"2G": 1, "3G": 2, "4G": 4, "5G": 8}
+# bit extra da mascara de cada ERB: alguma linha dela traz "Ran Sharing" no tipo de infraestrutura
+BIT_RAN_SHARING = 16
 
 # coordenada fora desta caixa (Brasil e ilhas oceanicas) e descartada
 BBOX = {"lat_min": -34.0, "lat_max": 6.0, "lon_min": -74.5, "lon_max": -28.0}
@@ -196,6 +198,7 @@ ESTACAO_MASCARA_SQL = f"""
 CREATE TABLE estacao_mascara AS
 SELECT e.estacao, s.site_id,
        ({" + ".join(f"max(CASE WHEN l.geracao = '{g}' THEN {bit} ELSE 0 END)" for g, bit in BITS.items())}
+       + max(CASE WHEN l.infra = 'Ran Sharing' THEN {BIT_RAN_SHARING} ELSE 0 END)
        )::UTINYINT AS mascara
 FROM estacoes e
 JOIN linhas l USING (estacao)

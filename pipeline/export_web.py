@@ -97,8 +97,8 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
 
     sites = rows(f"SELECT * FROM sites WHERE municipio IS NOT NULL ORDER BY {SITE_ORDER}")
     local_index = {}
-    # n = ERBs do ponto; erbMask = tecnologias de cada ERB, em fila, na ordem de sites e de estacoes.json;
-    # ms = quais combinacoes de tecnologia existem entre as ERBs do ponto (bit m: alguma ERB com mascara m)
+    # n = ERBs do ponto; erbMask = tecnologias de cada ERB (bits 1 a 8) e Ran Sharing (bit 16), em fila, na ordem de sites e de estacoes.json;
+    # ms = quais combinacoes de tecnologia existem entre as ERBs do ponto (bit m: alguma ERB com mascara m, de 0 a 31)
     columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local", "n", "ms")}
     columns["erbMask"] = []
     erb_mask = dict(con.execute("SELECT estacao, mascara FROM estacoes").fetchall())
@@ -119,7 +119,7 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         columns["n"].append(len(masks))
         columns["erbMask"].extend(masks)
         columns["ms"].append(sum(1 << m for m in set(masks)))
-        if functools.reduce(lambda a, b: a | b, masks) != site["geracoes_mask"]:
+        if functools.reduce(lambda a, b: a | b, masks) & 15 != site["geracoes_mask"]:
             raise ValueError(f"tecnologias das ERBs nao fecham com o ponto {site['site_id']}")
         municipality = municipalities[columns["mun"][-1]]
         points.append({

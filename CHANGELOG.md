@@ -1,5 +1,13 @@
 # Registro de mudanças
 
+## Filtro de RAN sharing (16/12/2026)
+
+- Novo bloco **Compartilhamento** no fim dos filtros: "Só ERBs marcadas como RAN sharing". Usa o valor "Ran Sharing"
+  do tipo de infraestrutura (`ClassInfraFisica`) da Anatel: 1.637 ERBs, em 1.629 pontos.
+- É um mínimo, não o total do compartilhamento: o campo está vazio em metade dos pontos e só Vivo, Claro e TIM o usam.
+- A máscara de cada ERB ganhou o bit 16 (Ran Sharing) ao lado dos bits de tecnologia; o filtro vale para cada ERB e
+  combina com os demais. Link: `?ran=1`.
+
 ## ERBs vizinhas juntas e fim dos "locais físicos" (16/12/2026)
 
 - **Caso corrigido:** duas ERBs da TIM em Porto Seguro (1014174730 e 1015701067) ficam a cerca de 1 m uma da outra.

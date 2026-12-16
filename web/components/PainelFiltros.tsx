@@ -191,6 +191,18 @@ export default function PainelFiltros({
         </label>
       </Bloco>
 
+      <Bloco titulo="Compartilhamento" resumo={filtros.ranSharing ? "Só RAN sharing" : "Todas"}>
+        <label className="opcao">
+          <input type="checkbox" checked={filtros.ranSharing}
+            onChange={(e) => aoMudar({ ranSharing: e.target.checked })} />
+          <span>Só ERBs marcadas como RAN sharing</span>
+        </label>
+        <p className="ajuda">
+          Usa o tipo de infraestrutura do cadastro da Anatel. Só parte das ERBs tem essa informação e só
+          Vivo, Claro e TIM usam a marca, então o filtro mostra um mínimo, não todo o compartilhamento.
+        </p>
+      </Bloco>
+
       <p className="ajuda rodape">{rodape}</p>
       <div className="rodape-da-folha">
         <button type="button" onClick={limpar} disabled={ativos === 0}>Limpar filtros</button>

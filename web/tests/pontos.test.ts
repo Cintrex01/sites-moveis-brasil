@@ -25,8 +25,10 @@ for (let local = 0; local < 60; local++) {
     base.op.push(op);
     base.mun.push(local % municipios.length);
     base.local.push(local);
+    // uma ERB em cada quatro e marcada como Ran Sharing (bit 16)
+    const comRan = (n: number) => n + (erbs.length % 4 === 0 ? 16 : 0);
     const primeira = (local * 7 + op * 5) % 16;
-    erbs.push(erbs.length % 5 === 0 ? [primeira, (primeira * 3 + 1) % 16] : [primeira]);
+    erbs.push(erbs.length % 5 === 0 ? [comRan(primeira), (primeira * 3 + 1) % 16] : [comRan(primeira)]);
   }
 }
 const sites: Sites = comErbs(base, erbs);
@@ -56,6 +58,9 @@ const casos: Partial<Filtros>[] = [
   { operadoras: [1] },
   { operadoras: [0, 3] },
   { geracoes: 8 },
+  { ranSharing: true },
+  { ranSharing: true, geracoes: 8 },
+  { ranSharing: true, geracoes: 12, modo: "somente", operadoras: [1, 2] },
   { geracoes: 12, modo: "somente" },
   { geracoes: 4, modo: "sem", operadoras: [0, 2] },
   { regiao: "Sudeste" },

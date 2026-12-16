@@ -52,7 +52,7 @@ def result(tmp_path):
         # estacao 2: mesma operadora e local da 1 -> mesmo site
         line("2", gen="2G", band="900", ibge="3550308"),
         # estacao 3: outra operadora no mesmo local -> outro site, mesmo local fisico
-        line("3", operator="TIM", ibge="3550308"),
+        line("3", operator="TIM", ibge="3550308", infra="Ran Sharing"),
         # estacao 4: duas coordenadas, vence a mais frequente
         line("4", lat="-22.9", lon="-47.0", ibge="3509502"),
         line("4", lat="-22.9", lon="-47.0", gen="3G", ibge="3509502"),
@@ -96,7 +96,8 @@ def test_each_erb_keeps_its_own_technologies(result):
     _, con = result
     # a ERB 5 ficou sem coordenada valida: nao vira ponto
     assert con.execute("SELECT estacao, mascara FROM estacoes ORDER BY estacao").fetchall() == [
-        ("1", 12), ("2", 1), ("3", 4), ("4", 6)]
+        ("1", 12), ("2", 1), ("3", 20), ("4", 6)]
+    # a ERB 3 e marcada como Ran Sharing (bit 16) alem da tecnologia 4G (bit 4)
     # o ponto tem a uniao das tecnologias das suas ERBs (1 e 2 no mesmo ponto: 12 | 1)
     assert con.execute(
         "SELECT geracoes_mask FROM sites WHERE operadora = 'VIVO' AND codigo_ibge = '3550308'"

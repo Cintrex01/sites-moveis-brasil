@@ -7,6 +7,9 @@ export const GERACOES = [
   { nome: "5G", bit: 8 },
 ] as const;
 
+/** Bit extra da mascara de cada ERB: o cadastro da Anatel a marca como "Ran Sharing". */
+export const BIT_RAN_SHARING = 16;
+
 export type ModoTecnologia = "contem" | "somente" | "sem";
 
 export interface Filtros {
@@ -18,6 +21,7 @@ export interface Filtros {
   topEscopo: "brasil" | "uf";
   geracoes: number; // mascara de bits; 0 = qualquer tecnologia
   modo: ModoTecnologia;
+  ranSharing: boolean; // so ERBs marcadas como Ran Sharing no cadastro
 }
 
 export const FILTROS_INICIAIS: Filtros = {
@@ -29,6 +33,7 @@ export const FILTROS_INICIAIS: Filtros = {
   topEscopo: "brasil",
   geracoes: 0,
   modo: "contem",
+  ranSharing: false,
 };
 
 export interface Municipio {
@@ -54,8 +59,8 @@ export interface PontosDoArquivo {
   mun: number[]; // indice em municipios
   local: number[]; // pontos no mesmo local fisico tem o mesmo numero
   n: number[]; // ERBs do ponto
-  ms: number[]; // bit m ligado: alguma ERB do ponto tem a mascara de tecnologia m (0 a 15)
-  erbMask: number[]; // tecnologias de cada ERB, em fila: as n do ponto 0, as n do ponto 1...
+  ms: number[]; // bit m ligado: alguma ERB do ponto tem a mascara m (0 a 31)
+  erbMask: number[]; // tecnologias (bits 1 a 8) e Ran Sharing (bit 16) de cada ERB, em fila: as n do ponto 0...
 }
 
 export interface Sites extends PontosDoArquivo {
@@ -89,9 +94,15 @@ export function atendeGeografia(m: Municipio, f: Filtros): boolean {
 
 export function atendeTecnologia(mask: number, geracoes: number, modo: ModoTecnologia): boolean {
   if (geracoes === 0) return true;
-  if (modo === "somente") return mask === geracoes;
-  if (modo === "sem") return (mask & geracoes) === 0;
-  return (mask & geracoes) === geracoes;
+  const tecnologias = mask & 15;
+  if (modo === "somente") return tecnologias === geracoes;
+  if (modo === "sem") return (tecnologias & geracoes) === 0;
+  return (tecnologias & geracoes) === geracoes;
+}
+
+/** Filtros que valem para cada ERB: tecnologia e Ran Sharing. */
+export function atendeErb(mask: number, f: Pick<Filtros, "geracoes" | "modo" | "ranSharing">): boolean {
+  return atendeTecnologia(mask, f.geracoes, f.modo) && (!f.ranSharing || (mask & BIT_RAN_SHARING) !== 0);
 }
 
 export function descreverTecnologia(geracoes: number, modo: ModoTecnologia): string {
@@ -154,7 +165,7 @@ export function agregar(
     const contagem = contagemDe[sites.mun[i]];
     if (!contagem) continue;
     const tecnologias = sites.erbMask[e];
-    const tecnologia = atendeTecnologia(tecnologias, f.geracoes, f.modo);
+    const tecnologia = atendeErb(tecnologias, f);
     if (tecnologia) porOperadora[sites.op[i]]++;
     if (operadoras.size > 0 && !operadoras.has(sites.op[i])) continue;
     const uf = porUf.get(municipios[sites.mun[i]].uf)!;

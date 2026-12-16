@@ -45,6 +45,7 @@ export function paraQuery(estado: Estado, operadoras: string[]): string {
   incluir("escopo", f.topEscopo, "brasil");
   incluir("tec", f.geracoes, 0);
   incluir("modo", f.modo, "contem");
+  incluir("ran", f.ranSharing ? 1 : 0, 0);
   incluir("aba", estado.aba, ESTADO_INICIAL.aba);
   incluir("cor", estado.metrica, ESTADO_INICIAL.metrica);
   incluir("nivel", estado.nivel, ESTADO_INICIAL.nivel);
@@ -78,6 +79,7 @@ export function deQuery(query: string, operadoras: string[], municipios: Municip
       topEscopo: um("escopo", ["brasil", "uf"], "brasil"),
       geracoes: inteiro("tec", 15),
       modo: um("modo", ["contem", "somente", "sem"], "contem"),
+      ranSharing: p.get("ran") === "1",
     },
     aba: um("aba", Object.keys(ABAS) as Aba[], "mapa"),
     metrica: um("cor", ["sites", "habitantes", "participacao", "cobertura", "coberturaArea"], "sites"),

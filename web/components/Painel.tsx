@@ -424,6 +424,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
 
   const filtrosAtivos = [
     filtros.operadoras.length, filtros.geracoes, filtros.regiao || filtros.uf || filtros.municipio, filtros.topN,
+    filtros.ranSharing,
   ].filter(Boolean).length;
 
   const limparFiltros = () => mudar(FILTROS_INICIAIS);

@@ -13,7 +13,7 @@ export function comErbs(base: Omit<Base, "mask">, erbs: number[][]): Sites {
     ...base,
     mask: erbs.map((l) => l.reduce((a, b) => a | b, 0)),
     n: erbs.map((l) => l.length),
-    ms: erbs.map((l) => [...new Set(l)].reduce((s, m) => s + (1 << m), 0)),
+    ms: erbs.map((l) => [...new Set(l)].reduce((s, m) => s + 2 ** m, 0)),
     erbMask: erbs.flat(),
   });
 }

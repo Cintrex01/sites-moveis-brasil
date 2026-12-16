@@ -124,3 +124,19 @@ test("a contagem e de ERBs, e a tecnologia vale para cada ERB", () => {
   assert.deepEqual(so4g.indices, [0]);
   assert.equal(contar({ geracoes: 8 }).total, 2);
 });
+
+test("RAN sharing vale para cada ERB e se combina com a tecnologia", () => {
+  // ponto 0: duas ERBs, so a de 4G (4) e marcada (4 + 16); ponto 1: uma ERB 5G sem marca
+  const dois: Sites = comErbs(
+    { lat: [0, 1], lon: [0, 1], op: [0, 0], mun: [0, 1], local: [0, 1] },
+    [[4 + 16, 8], [8]],
+  );
+  const contar = (m: Partial<typeof FILTROS_INICIAIS>) =>
+    agregar(dois, municipios, 1, { ...FILTROS_INICIAIS, ...m });
+  assert.equal(contar({}).total, 3);
+  assert.equal(contar({ ranSharing: true }).total, 1);
+  assert.equal(contar({ ranSharing: true }).pontos, 1);
+  assert.equal(contar({ ranSharing: true, geracoes: 8 }).total, 0); // a ERB marcada nao tem 5G
+  assert.equal(contar({ ranSharing: true, geracoes: 4, modo: "somente" }).total, 1); // o bit 16 nao conta como tecnologia
+  assert.equal(contar({ ranSharing: true }).base, 3); // a base ignora o filtro de tecnologia e de RAN sharing
+});

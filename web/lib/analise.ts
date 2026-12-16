@@ -3,7 +3,7 @@
 import {
   GERACOES,
   atendeGeografia,
-  atendeTecnologia,
+  atendeErb,
   type Filtros,
   type Municipio,
   type Sites,
@@ -65,7 +65,7 @@ export function comparar(
       if (mask & g.bit) linha.porGeracao[k]++;
     });
     if (mask & BIT_5G) linha.municipios5g.add(mun);
-    if (!atendeTecnologia(mask, f.geracoes, f.modo)) continue;
+    if (!atendeErb(mask, f)) continue;
     total++;
     linha.sites++;
     linha.municipios.add(mun);
@@ -113,7 +113,7 @@ export function participacaoPorArea(
   for (let e = 0; e < sites.erbMask.length; e++) {
     const i = sites.erbSite[e];
     const chave = chaves[sites.mun[i]];
-    if (chave === null || !atendeTecnologia(sites.erbMask[e], f.geracoes, f.modo)) continue;
+    if (chave === null || !atendeErb(sites.erbMask[e], f)) continue;
     let area = areas.get(chave);
     if (!area) areas.set(chave, (area = { total: 0, porOperadora: new Array(totalOperadoras).fill(0) }));
     area.total++;
