@@ -376,10 +376,10 @@ export default function Mapa(props: Props) {
     if (surgindo) requestAnimationFrame(() => mapaRef.current?.setPaintProperty("pontos", "circle-opacity", 1));
     mapa.setLayoutProperty("marcador", "visibility", nivel === "pontos" ? "visible" : "none");
     if (nivel !== "pontos") return;
-    const escala = escalaDosPontos(filtros, dados.meta.operadoras.length);
-    // raio cresce com o zoom; a escala abre os aneis dos sites no mesmo local
+    const escala = escalaDosPontos(filtros, dados.meta.operadoras.length, dados.sites.conjuntos);
+    // raio cresce com o zoom; a escala abre os aneis dos pontos no mesmo local
     const raio = (r: number) => ["*", r, escala];
-    mapa.setFilter("pontos", filtroDosPontos(filtros) as maplibre.FilterSpecification);
+    mapa.setFilter("pontos", filtroDosPontos(filtros, dados.sites.conjuntos) as maplibre.FilterSpecification);
     mapa.setLayoutProperty("pontos", "circle-sort-key",
       ordemDosPontos(escala) as unknown as maplibre.ExpressionSpecification);
     mapa.setPaintProperty("pontos", "circle-radius", ["interpolate", ["linear"], ["zoom"],

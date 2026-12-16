@@ -2,13 +2,14 @@ import type { FeatureCollection, Geometry } from "geojson";
 import { indiceDeEstacoes } from "./busca.ts";
 import type { Cobertura } from "./cobertura.ts";
 import type { Emissao } from "./emissoes.ts";
-import type { Municipio, Sites } from "./filtro.ts";
+import { prepararSites, type Municipio, type PontosDoArquivo, type Sites } from "./filtro.ts";
 
 export interface Meta {
   operadoras: string[];
-  blocoDetalhes: number; // sites por arquivo de detalhe
+  blocoDetalhes: number; // pontos por arquivo de detalhe
   versaoDosPontos: string; // de sites.pmtiles
-  totalSites: number;
+  totalSites: number; // pontos (operadora + local)
+  totalErbs: number;
   atualizacaoAnatel: string | null;
   anoPopulacao: number;
   qualidade: Record<string, number>; // contagens de data/processed/qualidade.json
@@ -52,7 +53,7 @@ export async function carregarDados(aoAvancar?: (fracao: number) => void): Promi
   });
   const [meta, sites, municipios, malhaUfs, cobertura] = await Promise.all([
     contar(ler<Meta>("/data/meta.json")),
-    contar(ler<Sites>("/data/sites.json")),
+    contar(ler<PontosDoArquivo>("/data/sites.json").then(prepararSites)),
     contar(ler<Municipio[]>("/data/municipios.json")),
     contar(ler<Malha>("/data/malha_ufs.geojson")),
     contar(ler<Cobertura>("/data/cobertura.json")),

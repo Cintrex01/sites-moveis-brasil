@@ -62,7 +62,7 @@ def result(tmp_path):
     ])
     report = build(tmp_path, tmp_path / "out", min_stations=1, max_missing=0.5)
     con = duckdb.connect()
-    for table in ("sites", "municipios"):
+    for table in ("sites", "municipios", "estacoes"):
         path = (tmp_path / "out" / f"{table}.parquet").as_posix()
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
     return report, con
@@ -90,6 +90,17 @@ def test_invalid_coordinate_is_counted_not_published(result):
     report, _ = result
     assert report["estacoes"] == 5
     assert report["estacoes_sem_coordenada_valida"] == 1
+
+
+def test_each_erb_keeps_its_own_technologies(result):
+    _, con = result
+    # a ERB 5 ficou sem coordenada valida: nao vira ponto
+    assert con.execute("SELECT estacao, mascara FROM estacoes ORDER BY estacao").fetchall() == [
+        ("1", 12), ("2", 1), ("3", 4), ("4", 6)]
+    # o ponto tem a uniao das tecnologias das suas ERBs (1 e 2 no mesmo ponto: 12 | 1)
+    assert con.execute(
+        "SELECT geracoes_mask FROM sites WHERE operadora = 'VIVO' AND codigo_ibge = '3550308'"
+    ).fetchone()[0] == 13
 
 
 def test_technology_filter_modes(result):

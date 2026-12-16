@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { FILTROS_INICIAIS, agregar, type Filtros, type Municipio, type Sites } from "../lib/filtro.ts";
 import { escalasDosPontos } from "../lib/geo.ts";
 import { escalaDosPontos, filtroDosPontos, type Expressao } from "../lib/pontos.ts";
+import { comErbs } from "./util.ts";
 
 const OPERADORAS = 4;
 const municipios: Municipio[] = [
@@ -12,27 +13,31 @@ const municipios: Municipio[] = [
   { codigo: "2927408", nome: "Salvador", uf: "BA", regiao: "Nordeste", populacao: 7, rank: 2, rankUf: 1 },
 ];
 
-// todas as combinacoes de operadora e tecnologia, com locais compartilhados
-const sites: Sites = { lat: [], lon: [], op: [], mask: [], mun: [], local: [] };
+// todas as combinacoes de operadora e tecnologia, com locais compartilhados; um ponto em cada cinco
+// tem uma segunda ERB, de outra tecnologia, para o filtro valer para cada ERB e nao para a uniao
+const base = { lat: [] as number[], lon: [] as number[], op: [] as number[], mun: [] as number[], local: [] as number[] };
+const erbs: number[][] = [];
 for (let local = 0; local < 60; local++) {
   for (let op = 0; op < OPERADORAS; op++) {
     if ((local + op) % 3 === 0) continue;
-    sites.lat.push(0);
-    sites.lon.push(0);
-    sites.op.push(op);
-    sites.mask.push((local * 7 + op * 5) % 16);
-    sites.mun.push(local % municipios.length);
-    sites.local.push(local);
+    base.lat.push(0);
+    base.lon.push(0);
+    base.op.push(op);
+    base.mun.push(local % municipios.length);
+    base.local.push(local);
+    const primeira = (local * 7 + op * 5) % 16;
+    erbs.push(erbs.length % 5 === 0 ? [primeira, (primeira * 3 + 1) % 16] : [primeira]);
   }
 }
+const sites: Sites = comErbs(base, erbs);
 
 /** Propriedades do ponto como o pipeline grava nos blocos. */
 function propriedades(i: number) {
   const m = municipios[sites.mun[i]];
   const abaixo = sites.op.flatMap((op, j) =>
-    sites.local[j] === sites.local[i] && op > sites.op[i] ? [[`b${op}`, sites.mask[j]]] : []);
+    sites.local[j] === sites.local[i] && op > sites.op[i] ? [[`b${op}`, sites.ms[j]]] : []);
   return {
-    i, op: sites.op[i], mask: sites.mask[i], mun: m.codigo, uf: m.uf, regiao: m.regiao,
+    i, op: sites.op[i], ms: sites.ms[i], mun: m.codigo, uf: m.uf, regiao: m.regiao,
     rank: m.rank, rankUf: m.rankUf, ...Object.fromEntries(abaixo),
   };
 }
@@ -65,9 +70,9 @@ for (const caso of casos) {
     const filtros = { ...FILTROS_INICIAIS, ...caso };
     const { indices } = agregar(sites, municipios, OPERADORAS, filtros);
     const todos = sites.op.map((_, i) => i);
-    assert.deepEqual(todos.filter((i) => avaliar(filtroDosPontos(filtros), "boolean", i)), indices);
+    assert.deepEqual(todos.filter((i) => avaliar(filtroDosPontos(filtros, sites.conjuntos), "boolean", i)), indices);
     const escalas = escalasDosPontos(sites, indices);
-    const escala = escalaDosPontos(filtros, OPERADORAS);
+    const escala = escalaDosPontos(filtros, OPERADORAS, sites.conjuntos);
     for (const i of indices) {
       assert.ok(Math.abs((avaliar(escala, "number", i) as number) - escalas.get(i)!) < 1e-9, `site ${i}`);
     }

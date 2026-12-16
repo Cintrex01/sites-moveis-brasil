@@ -50,9 +50,9 @@ const Mapa = dynamic(importarMapa, { ssr: false });
 if (typeof window !== "undefined") void importarMapa().catch(() => {});
 
 const METRICAS: Record<Metrica, string> = {
-  sites: "Quantidade de sites",
-  habitantes: "Habitantes por site",
-  participacao: "% dos sites no filtro de tecnologia",
+  sites: "Quantidade de ERBs",
+  habitantes: "Habitantes por ERB",
+  participacao: "% das ERBs no filtro de tecnologia",
   cobertura: "Cobertura: % dos moradores",
   coberturaArea: "Cobertura: % da área",
 };
@@ -63,7 +63,7 @@ const RAIO_MAXIMO = { uf: 34, municipio: 22 };
 const medidaDa = (m: Metrica): Medida | null =>
   m === "cobertura" ? "pessoas" : m === "coberturaArea" ? "area" : null;
 const NIVEIS: { valor: EscolhaNivel; nome: string }[] = [
-  { valor: "pontos", nome: "Sites" },
+  { valor: "pontos", nome: "ERBs" },
   { valor: "uf", nome: "Estados" },
   { valor: "municipio", nome: "Municípios" },
   { valor: "operadoras", nome: "Por operadora" },
@@ -250,18 +250,18 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
     if (!area) return null;
     const valor = valores.get(codigo) ?? null;
     const unidades: Record<Metrica, string> = {
-      sites: "sites",
-      habitantes: "habitantes por site",
-      participacao: "dos sites",
+      sites: "ERBs",
+      habitantes: "habitantes por ERB",
+      participacao: "das ERBs",
       cobertura: `dos moradores com sinal (${SINAIS[sinal]})`,
       coberturaArea: `da área com sinal (${SINAIS[sinal]})`,
     };
-    const texto = valor === null ? (medida ? "Sem dado de cobertura" : "Nenhum site no recorte")
+    const texto = valor === null ? (medida ? "Sem dado de cobertura" : "Nenhuma ERB no recorte")
       : `${formatar(valor, metrica)} ${unidades[metrica]}`;
-    // na metrica de quantidade o numero de sites ja e o valor em destaque
+    // na metrica de quantidade o numero de ERBs ja e o valor em destaque
     const repetido = metrica === "sites" && valor !== null;
     const titulo = repetido ? nomeDaArea(codigo)
-      : `${nomeDaArea(codigo)} · ${formatarInteiro(area.recorte)} sites`;
+      : `${nomeDaArea(codigo)} · ${formatarInteiro(area.recorte)} ERBs`;
     return [titulo, texto];
   }, [areas, valores, metrica, medida, sinal, nomeDaArea]);
 
@@ -354,7 +354,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
     if (!estacaoDoLink) return;
     buscarEstacao(estacaoDoLink)
       .then((achou) => !achou && setErroDoLink(`A estação ${estacaoDoLink} do link não está nesta base.`))
-      .catch((e: Error) => setErroDoLink(`Não foi possível abrir o site do link: ${e.message}`));
+      .catch((e: Error) => setErroDoLink(`Não foi possível abrir a ERB do link: ${e.message}`));
   }, [estacaoDoLink, buscarEstacao]);
 
   // Esc fecha o que estiver por cima: o detalhe e, no celular, os filtros (o menu cuida de si)
@@ -381,9 +381,9 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
     setMenuAberto(false);
     setDownload({ fase: "montando" });
     try {
-      let nome = "sites.csv";
-      let linhas = resultado.indices.length;
-      let unidadeDoArquivo = "sites";
+      let nome = "erbs.csv";
+      let linhas = resultado.pontos;
+      let unidadeDoArquivo = "pontos";
       let conteudo: string;
       if (comparativo) {
         [nome, linhas, unidadeDoArquivo] = ["comparativo-operadoras.csv", comparativo.operadoras.length, "operadoras"];
@@ -416,8 +416,8 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
   };
 
   const quantidade = comparativo ? comparativo.operadoras.length
-    : lacunas ? lacunas.linhas.length : resultado.total;
-  const unidade = comparativo ? "operadoras" : lacunas ? "municípios" : "sites";
+    : lacunas ? lacunas.linhas.length : resultado.pontos;
+  const unidade = comparativo ? "operadoras" : lacunas ? "municípios" : "pontos";
 
   const atualizacao = dados.meta.atualizacaoAnatel
     ? new Date(dados.meta.atualizacaoAnatel).toLocaleDateString("pt-BR") : "não informada";
@@ -439,7 +439,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
     <dl className="totais">
       <div>
         <dd><Numero valor={resultado.total} formatar={formatarInteiro} /></dd>
-        <dt title="Operadora + local">sites</dt>
+        <dt title="Estações rádio base licenciadas na Anatel">ERBs</dt>
       </div>
       <div><dd><Numero valor={resultado.locais} formatar={formatarInteiro} /></dd><dt>locais físicos</dt></div>
       <div>
@@ -495,12 +495,12 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
         <PainelFiltros saindo={painelDeFiltros.saindo} operadoras={dados.meta.operadoras} municipios={dados.municipios}
           porOperadora={resultado.porOperadora} filtros={filtros} aoMudar={mudar}
           aoRecolher={() => abrirFiltros(false)} total={resultado.total} ativos={filtrosAtivos}
-          rodape={<>Anatel: sites de {atualizacao}, cobertura de {dados.cobertura.periodo.replace("-", "/")} ·
+          rodape={<>Anatel: ERBs de {atualizacao}, cobertura de {dados.cobertura.periodo.replace("-", "/")} ·
             População IBGE {dados.meta.anoPopulacao}</>} />
       )}
 
       <main className="centro">
-        <h1 className="so-leitor">Sites de telefonia móvel no Brasil</h1>
+        <h1 className="so-leitor">ERBs de telefonia móvel no Brasil</h1>
 
         {/* o mapa fica montado (so invisivel) para manter a posicao ao trocar de aba */}
         <div className={aba === "mapa" ? "vista-mapa" : "vista-mapa oculta"}>
@@ -554,7 +554,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
                     10 {nivel === "uf" ? "estados" : "municípios"} com {medida ? "menor cobertura" : "maior valor"}
                   </summary>
                   <table>
-                    <thead><tr><th>Local</th><th>{METRICAS[metrica]}</th><th>Sites</th></tr></thead>
+                    <thead><tr><th>Local</th><th>{METRICAS[metrica]}</th><th>ERBs</th></tr></thead>
                     <tbody>
                       {destaques.map((d) => (
                         <tr key={d.codigo}>
@@ -598,7 +598,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
                             </span>
                           );
                         })}
-                        <span><i style={{ background: paleta.semSite }} />Sem site no recorte</span>
+                        <span><i style={{ background: paleta.semSite }} />Sem ERB no recorte</span>
                       </>
                     ) : (
                       <>
@@ -606,7 +606,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
                         {rotulosDasClasses(limites, (v) => formatar(v, metrica), metrica === "sites").map((rotulo, i) => (
                           <span key={limites[i]}><i style={{ background: coloracao.cores[i] }} />{rotulo}</span>
                         ))}
-                        <span><i style={{ background: paleta.semSite }} />{medida ? "Sem dado" : "Sem site no recorte"}</span>
+                        <span><i style={{ background: paleta.semSite }} />{medida ? "Sem dado" : "Sem ERB no recorte"}</span>
                         {medida && (
                           <small>
                             {nomesMarcados.length > 1 ? "Maior valor entre as marcadas. " : ""}
@@ -625,7 +625,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
               </button>
             </div>
 
-            {resultado.total === 0 && <p className="aviso">Nenhum site atende a esta combinação de filtros.</p>}
+            {resultado.total === 0 && <p className="aviso">Nenhuma ERB atende a esta combinação de filtros.</p>}
             {erroDoLink && selecao.length === 0 && <p className="aviso" role="alert">{erroDoLink}</p>}
             {detalhe.valor && <DetalheSites dados={dados} indices={detalhe.valor} saindo={detalhe.saindo}
               destaque={foco?.estacao} aoFechar={() => setSelecao([])} />}

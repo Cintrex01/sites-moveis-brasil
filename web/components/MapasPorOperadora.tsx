@@ -67,11 +67,11 @@ export default function MapasPorOperadora({ dados, filtros, aoEscolherUf }: {
   return (
     <div className="multiplos">
       <p className="chaves">
-        <strong>Participação nos sites de cada {porMunicipio ? "município" : "estado"}</strong>
+        <strong>Participação nas ERBs de cada {porMunicipio ? "município" : "estado"}</strong>
         {rotulosDasClasses(LIMITES, formatarPercentual, false).map((rotulo, i) => (
           <span key={rotulo}><i style={{ background: paleta.rampa[i] }} />{rotulo}</span>
         ))}
-        <span><i style={{ background: paleta.semSite }} />sem site da operadora</span>
+        <span><i style={{ background: paleta.semSite }} />sem ERB da operadora</span>
       </p>
       <div className="grade">
         {paineis.map((p) => {
@@ -97,8 +97,8 @@ export default function MapasPorOperadora({ dados, filtros, aoEscolherUf }: {
                       <title>
                         {area
                           ? `${nomes.get(codigo)}: ${formatarPercentual(valor / area.total)} ` +
-                            `(${formatarInteiro(valor)} de ${formatarInteiro(area.total)} sites)`
-                          : `${nomes.get(codigo)}: sem site no recorte`}
+                            `(${formatarInteiro(valor)} de ${formatarInteiro(area.total)} ERBs)`
+                          : `${nomes.get(codigo)}: sem ERB no recorte`}
                       </title>
                     </path>
                   );

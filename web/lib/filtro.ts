@@ -41,14 +41,32 @@ export interface Municipio {
   rankUf: number;
 }
 
-/** Colunas paralelas: a posicao i descreve o mesmo site em todas. */
-export interface Sites {
+/**
+ * Colunas paralelas: a posicao i descreve o mesmo ponto em todas. Um ponto e uma operadora em uma
+ * coordenada (o "site" da primeira versao); a unidade de contagem da aplicacao e a ERB (estacao),
+ * como na Anatel e na Teleco.
+ */
+export interface PontosDoArquivo {
   lat: number[];
   lon: number[];
   op: number[];
-  mask: number[];
+  mask: number[]; // tecnologias do ponto: uniao das suas ERBs
   mun: number[]; // indice em municipios
-  local: number[]; // sites no mesmo local fisico tem o mesmo numero
+  local: number[]; // pontos no mesmo local fisico tem o mesmo numero
+  n: number[]; // ERBs do ponto
+  ms: number[]; // bit m ligado: alguma ERB do ponto tem a mascara de tecnologia m (0 a 15)
+  erbMask: number[]; // tecnologias de cada ERB, em fila: as n do ponto 0, as n do ponto 1...
+}
+
+export interface Sites extends PontosDoArquivo {
+  erbSite: number[]; // ponto de cada ERB, na ordem de erbMask
+  conjuntos: number[]; // valores distintos de ms
+}
+
+export function prepararSites(p: PontosDoArquivo): Sites {
+  const erbSite: number[] = [];
+  p.n.forEach((n, i) => { for (let k = 0; k < n; k++) erbSite.push(i); });
+  return { ...p, erbSite, conjuntos: [...new Set(p.ms)] };
 }
 
 export type Local = Pick<Filtros, "regiao" | "uf" | "municipio">;
@@ -78,11 +96,11 @@ export function atendeTecnologia(mask: number, geracoes: number, modo: ModoTecno
 
 export function descreverTecnologia(geracoes: number, modo: ModoTecnologia): string {
   const nomes = GERACOES.filter((g) => geracoes & g.bit).map((g) => g.nome);
-  if (nomes.length === 0) return "Todos os sites, com qualquer tecnologia.";
+  if (nomes.length === 0) return "Todas as ERBs, com qualquer tecnologia.";
   const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
-  if (modo === "somente") return `Sites com ${lista} e nenhuma outra tecnologia.`;
-  if (modo === "sem") return `Sites sem ${nomes.join(" nem ")}.`;
-  return `Sites que têm ${lista}, com ou sem outras.`;
+  if (modo === "somente") return `ERBs com ${lista} e nenhuma outra tecnologia.`;
+  if (modo === "sem") return `ERBs sem ${nomes.join(" nem ")}.`;
+  return `ERBs que têm ${lista}, com ou sem outras.`;
 }
 
 export interface Contagem {
@@ -92,14 +110,15 @@ export interface Contagem {
 }
 
 export interface Resultado {
-  indices: number[]; // sites do recorte
-  total: number;
+  indices: number[]; // pontos com ao menos uma ERB no recorte
+  pontos: number; // indices.length
+  total: number; // ERBs no recorte
   base: number;
   locais: number;
   com5g: number;
   municipiosNoFiltro: number;
   municipiosComSite: number;
-  porOperadora: number[]; // geografia e tecnologia, ignorando o filtro de operadora
+  porOperadora: number[]; // ERBs, por geografia e tecnologia, ignorando o filtro de operadora
   porMunicipio: Map<string, Contagem>; // somente municipios dentro do filtro
   porUf: Map<string, Contagem>;
 }
@@ -127,12 +146,17 @@ export function agregar(
   const locais = new Set<number>();
   const indices: number[] = [];
   let base = 0;
+  let total = 0;
   let com5g = 0;
+  let ultimo = -1;
 
-  for (let i = 0; i < sites.op.length; i++) {
+  // cada ERB e filtrada pelas proprias tecnologias; o ponto entra se alguma ERB dele passar
+  for (let e = 0; e < sites.erbMask.length; e++) {
+    const i = sites.erbSite[e];
     const contagem = contagemDe[sites.mun[i]];
     if (!contagem) continue;
-    const tecnologia = atendeTecnologia(sites.mask[i], f.geracoes, f.modo);
+    const tecnologias = sites.erbMask[e];
+    const tecnologia = atendeTecnologia(tecnologias, f.geracoes, f.modo);
     if (tecnologia) porOperadora[sites.op[i]]++;
     if (operadoras.size > 0 && !operadoras.has(sites.op[i])) continue;
     const uf = porUf.get(municipios[sites.mun[i]].uf)!;
@@ -142,9 +166,13 @@ export function agregar(
     if (!tecnologia) continue;
     contagem.recorte++;
     uf.recorte++;
-    indices.push(i);
-    locais.add(sites.local[i]);
-    if (sites.mask[i] & 8) com5g++;
+    total++;
+    if (i !== ultimo) {
+      ultimo = i;
+      indices.push(i);
+      locais.add(sites.local[i]);
+    }
+    if (tecnologias & 8) com5g++;
   }
 
   let municipiosComSite = 0;
@@ -152,7 +180,8 @@ export function agregar(
 
   return {
     indices,
-    total: indices.length,
+    pontos: indices.length,
+    total,
     base,
     locais: locais.size,
     com5g,

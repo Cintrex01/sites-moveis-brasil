@@ -9,6 +9,7 @@ import {
   type Cobertura,
 } from "../lib/cobertura.ts";
 import { FILTROS_INICIAIS, type Municipio, type Sites } from "../lib/filtro.ts";
+import { comUmaErb } from "./util.ts";
 
 // operadoras: A, B e a uniao; tres municipios, o ultimo sem dado
 const porOperadora = [[2000, 8000, null], [5000, 4000, null], [6000, 9000, null]];
@@ -48,7 +49,7 @@ test("lacunas por moradores sem sinal", () => {
   const municipios: Municipio[] = [0, 1, 2].map((i) => (
     { codigo: `350000${i}`, nome: `C${i}`, uf: "SP", regiao: "Sudeste", populacao: 100 * (i + 1), rank: i + 1, rankUf: i + 1 }
   ));
-  const semSites: Sites = { lat: [], lon: [], op: [], mask: [], mun: [], local: [] };
+  const semSites: Sites = comUmaErb({ lat: [], lon: [], op: [], mask: [], mun: [], local: [] });
   const consultar: ConsultaCobertura = (sinal, m) => {
     const fracao = fracaoDoMunicipio(cobertura, sinal, "pessoas", [2], m);
     return fracao === null ? null : { fracao, moradores: cobertura.moradores[m]! };

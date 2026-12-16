@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { participacaoPorArea } from "../lib/analise.ts";
 import { FILTROS_INICIAIS, type Municipio, type Sites } from "../lib/filtro.ts";
+import { comUmaErb } from "./util.ts";
 import { linkGoogleMaps, centro, escalasDosPontos, projetar, raioProporcional } from "../lib/geo.ts";
 
 const quadrado = (x: number, y: number, lado: number) =>
@@ -22,9 +23,9 @@ test("area do circulo e proporcional ao valor, com raio minimo", () => {
 });
 
 // os dois primeiros sites dividem o local 7
-const sites: Sites = {
+const sites: Sites = comUmaErb({
   lat: [0, 0, 1], lon: [0, 0, 1], op: [1, 0, 1], mask: [4, 8, 4], mun: [0, 0, 1], local: [7, 7, 8],
-};
+});
 
 test("sites no mesmo local viram aneis, com a primeira operadora por fora", () => {
   const escalas = escalasDosPontos(sites, [0, 1, 2]);

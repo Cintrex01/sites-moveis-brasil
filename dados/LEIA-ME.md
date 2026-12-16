@@ -5,7 +5,7 @@ Arquivos tratados a partir de fontes públicas, para carregar o PostgreSQL (ver
 
 | Arquivo | Conteúdo | Fonte |
 |---|---|---|
-| `sites.csv` | Um registro por operadora e coordenada | Anatel, estações do SMP (24/11/2026) |
+| `sites.csv` | Um registro por operadora e coordenada | Anatel, estações do SMP (10/12/2026) |
 | `emissoes.csv` | Frequências e largura de banda de cada site | Anatel, estações do SMP |
 | `cobertura.csv` | Estimativa de cobertura por município | Anatel, cobertura móvel (09/2026) |
 | `municipios.csv` | Municípios, população e ranking | IBGE (população de 2026) |

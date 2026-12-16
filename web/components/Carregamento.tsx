@@ -14,7 +14,7 @@ export default function Carregamento({ progresso, saindo = false, erro = "" }: {
         <circle cx="32" cy="22" r="4" />
         <path className="torre" d="M32 26 22 58M32 26l10 32M26 46h12M24 52h16" />
       </svg>
-      <p className="titulo">Sites de telefonia móvel no Brasil</p>
+      <p className="titulo">ERBs de telefonia móvel no Brasil</p>
       {erro ? (
         <p role="alert">
           Não foi possível carregar os dados ({erro}). Rode <code>python pipeline/export_web.py</code> e recarregue.

@@ -1,4 +1,5 @@
 """Converte data/processed em arquivos leves para a aplicacao web (web/public/data)."""
+import functools
 import hashlib
 import json
 import shutil
@@ -81,7 +82,7 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         names = [d[0] for d in cursor.description]
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
-    for table in ("sites", "municipios", "emissoes"):
+    for table in ("sites", "municipios", "emissoes", "estacoes"):
         path = (processed / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
 
@@ -96,7 +97,11 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
 
     sites = rows(f"SELECT * FROM sites WHERE municipio IS NOT NULL ORDER BY {SITE_ORDER}")
     local_index = {}
-    columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local")}
+    # n = ERBs do ponto; erbMask = tecnologias de cada ERB, em fila, na ordem de sites e de estacoes.json;
+    # ms = quais combinacoes de tecnologia existem entre as ERBs do ponto (bit m: alguma ERB com mascara m)
+    columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local", "n", "ms")}
+    columns["erbMask"] = []
+    erb_mask = dict(con.execute("SELECT estacao, mascara FROM estacoes").fetchall())
     emissions = {}
     for site_id, *emission in con.execute(
             "SELECT site_id, geracao, tx_mhz, rx_mhz, largura_mhz FROM emissoes "
@@ -110,10 +115,16 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         columns["mask"].append(site["geracoes_mask"])
         columns["mun"].append(municipality_index[site["codigo_ibge"]])
         columns["local"].append(local_index.setdefault(site["local_id"], len(local_index)))
+        masks = [erb_mask[e] for e in site["estacoes"]]
+        columns["n"].append(len(masks))
+        columns["erbMask"].extend(masks)
+        columns["ms"].append(sum(1 << m for m in set(masks)))
+        if functools.reduce(lambda a, b: a | b, masks) != site["geracoes_mask"]:
+            raise ValueError(f"tecnologias das ERBs nao fecham com o ponto {site['site_id']}")
         municipality = municipalities[columns["mun"][-1]]
         points.append({
             "lat": site["lat"], "lon": site["lon"], "local": columns["local"][-1],
-            "op": columns["op"][-1], "mask": site["geracoes_mask"], "mun": municipality["codigo"],
+            "op": columns["op"][-1], "ms": columns["ms"][-1], "mun": municipality["codigo"],
             "uf": municipality["uf"], "regiao": municipality["regiao"],
             "rank": municipality["rank"], "rankUf": municipality["rankUf"],
         })
@@ -153,6 +164,7 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         # muda quando o conteudo muda, para o navegador nao misturar pedacos de versoes diferentes
         "versaoDosPontos": hashlib.sha1(tiles.read_bytes()).hexdigest()[:12],
         "totalSites": len(sites),
+        "totalErbs": len(columns["erbMask"]),
         "atualizacaoAnatel": manifest.get("anatel", {}).get("Last-Modified"),
         "anoPopulacao": rows("SELECT max(ano_populacao) AS ano FROM municipios")[0]["ano"],
     }

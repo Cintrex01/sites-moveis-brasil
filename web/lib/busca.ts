@@ -15,7 +15,7 @@ export type Pedido =
 /** So numeros (com espacos, pontos ou tracos) e estacao; texto e nome de municipio. */
 export function interpretarBusca(texto: string, municipios: Municipio[]): Pedido {
   const alvo = simplificar(texto);
-  if (!alvo) return { tipo: "invalida", motivo: "Digite o número da estação ou o município." };
+  if (!alvo) return { tipo: "invalida", motivo: "Digite o número da ERB (estação) ou o município." };
   if (/^[\d\s.-]+$/.test(alvo)) {
     const numero = normalizarEstacao(alvo);
     if (numero) return { tipo: "estacao", numero };

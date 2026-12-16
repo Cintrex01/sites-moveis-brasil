@@ -5,20 +5,21 @@ import { analisarLacunas, comparar } from "../lib/analise.ts";
 import { gerarCsv } from "../lib/csv.ts";
 import { ESTADO_INICIAL, deQuery, paraQuery, type Estado } from "../lib/endereco.ts";
 import { FILTROS_INICIAIS, type Municipio, type Sites } from "../lib/filtro.ts";
+import { comUmaErb } from "./util.ts";
 
 const cidade = (codigo: string, uf: string, populacao: number, rank: number): Municipio =>
   ({ codigo, nome: `Cidade ${codigo}`, uf, regiao: uf === "SP" ? "Sudeste" : "Nordeste", populacao, rank, rankUf: rank });
 
 // 0: duas operadoras e 5G; 1: so a operadora 1, sem 5G; 2: sem site
 const municipios = [cidade("3500001", "SP", 1000, 1), cidade("2900001", "BA", 600, 2), cidade("2900002", "BA", 200, 3)];
-const sites: Sites = {
+const sites: Sites = comUmaErb({
   lat: [0, 0, 0, 0],
   lon: [0, 0, 0, 0],
   op: [0, 1, 1, 1],
   mask: [12, 4, 4, 2],
   mun: [0, 0, 1, 1],
   local: [0, 1, 2, 3],
-};
+});
 const filtros = (mudancas: Partial<typeof FILTROS_INICIAIS> = {}) => ({ ...FILTROS_INICIAIS, ...mudancas });
 
 test("comparativo: participacao segue a tecnologia, composicao nao", () => {

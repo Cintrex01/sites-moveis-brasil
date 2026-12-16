@@ -10,13 +10,13 @@ import { useTabelasEmpilhaveis } from "./useTabelasEmpilhaveis.ts";
 const PAGINA = 100;
 
 const EXPLICACAO: Record<TipoLacuna, string> = {
-  sem5g: "Municípios sem site 5G das operadoras consideradas.",
-  sem4g: "Municípios sem site 4G das operadoras consideradas.",
+  sem5g: "Municípios sem ERB 5G das operadoras consideradas.",
+  sem4g: "Municípios sem ERB 4G das operadoras consideradas.",
   semSinal5g: "Municípios com moradores fora da cobertura 5G estimada, do maior número para o menor.",
   semSinal4g: "Municípios com moradores fora da cobertura 4G estimada, do maior número para o menor.",
-  umaOperadora: "Municípios com sites de uma única operadora. Com operadoras marcadas, mostra onde a única é uma delas.",
-  semSite: "Municípios sem site das operadoras consideradas.",
-  habitantes: "Municípios com site, dos com mais habitantes por site para os com menos.",
+  umaOperadora: "Municípios com ERBs de uma única operadora. Com operadoras marcadas, mostra onde a única é uma delas.",
+  semSite: "Municípios sem ERB das operadoras consideradas.",
+  habitantes: "Municípios com ERB, dos com mais habitantes por ERB para os com menos.",
 };
 
 export default function VistaLacunas({
@@ -50,7 +50,7 @@ export default function VistaLacunas({
       </div>
       <p>{EXPLICACAO[tipo]}</p>
       <p className="ajuda">
-        Segue os filtros de local e operadora, não o de tecnologia. Sites são os licenciados na Anatel.
+        Segue os filtros de local e operadora, não o de tecnologia. ERBs são as licenciadas na Anatel.
         A cobertura é uma estimativa da Anatel ({periodo.replace("-", "/")}) sobre os moradores do Censo.
         {marcadas.length > 1 && " Com várias operadoras marcadas vale a maior cobertura entre elas, " +
           "então o número sem sinal pode ser menor que o mostrado."}
@@ -67,9 +67,9 @@ export default function VistaLacunas({
         <table>
           <thead>
             <tr>
-              <th>Município</th><th>População</th><th>Sites</th><th>Sites 5G</th>
-              <th>Habitantes por site</th><th>Cobertos ({nomeDoSinal})</th><th>Moradores sem sinal</th>
-              <th className="texto">Operadoras com site</th>
+              <th>Município</th><th>População</th><th>ERBs</th><th>ERBs 5G</th>
+              <th>Habitantes por ERB</th><th>Cobertos ({nomeDoSinal})</th><th>Moradores sem sinal</th>
+              <th className="texto">Operadoras com ERB</th>
             </tr>
           </thead>
           <tbody>

@@ -1,6 +1,11 @@
-# Sites de telefonia móvel no Brasil
+# ERBs de telefonia móvel no Brasil
 
 Dados públicos da Anatel e do IBGE em um mapa interativo.
+
+**Termos.** A contagem é de **ERBs** (estações rádio base): cada número de estação do arquivo da Anatel, como no
+painel da Anatel e na Teleco. Um **ponto** do mapa é uma operadora em uma coordenada (nos arquivos e no banco, ainda
+chamado `site`) e reúne as ERBs dela naquele lugar. Um **local físico** é a coordenada, de qualquer operadora.
+O filtro de tecnologia vale para cada ERB; uma ERB pode ter mais de uma tecnologia.
 
 - `pipeline/`: baixa e trata os dados (estações, municípios e cobertura)
 - `web/`: aplicação web com Next.js e MapLibre
@@ -114,7 +119,8 @@ nova.
 
 | Arquivo | Conteúdo |
 |---|---|
-| `sites.parquet` | uma linha por site |
+| `sites.parquet` | uma linha por ponto (operadora + coordenada) |
+| `estacoes.parquet` | uma linha por ERB: ponto e máscara de tecnologias |
 | `emissoes.parquet` | frequências e largura de banda distintas de cada site |
 | `cobertura.parquet` | cobertura estimada por município, operadora e tecnologia, no trimestre mais recente |
 | `municipios.parquet` | todos os municípios do IBGE, com região, DDD, população e ranking |

@@ -65,6 +65,14 @@ def extract(archive_path, member, target):
         partial.replace(target)
 
 
+def member_by_name(names, name):
+    """A Anatel ja entregou o CSV na raiz do zip e dentro de uma pasta."""
+    found = [n for n in names if n.rsplit("/", 1)[-1] == name]
+    if len(found) != 1:
+        raise ValueError(f"zip deveria ter um {name}, tem {len(found)}")
+    return found[0]
+
+
 def latest_coverage_member(names):
     """O zip traz um arquivo por trimestre: escolhe o mais recente por municipio."""
     found = sorted(n for n in names if re.fullmatch(r"Cobertura_\d{4}_\d{2}_Municipios\.csv", n))
@@ -79,7 +87,9 @@ def download_anatel(manifest):
         (RAW / CSV_NAME).unlink(missing_ok=True)
     if not (RAW / CSV_NAME).exists():
         print("Anatel: extraindo CSV de estacoes")
-        extract(target, CSV_NAME, RAW / CSV_NAME)
+        with zipfile.ZipFile(target) as archive:
+            member = member_by_name(archive.namelist(), CSV_NAME)
+        extract(target, member, RAW / CSV_NAME)
 
 
 def download_coverage(manifest):

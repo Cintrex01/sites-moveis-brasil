@@ -33,14 +33,14 @@ export async function csvDosSites(
       sites.lat[i], sites.lon[i],
       GERACOES.filter((g) => sites.mask[i] & g.bit).map((g) => g.nome).join("+"),
       d.faixas.join(", "), d.tipos5g.join(", "), d.infra.join(", "), d.endereco,
-      d.estacoes.join(", "), d.primeiro, d.ultimo, d.coordDivergente ? "sim" : "não",
+      sites.n[i], d.estacoes.join(", "), d.primeiro, d.ultimo, d.coordDivergente ? "sim" : "não",
       d.foraMunicipio || null,
     ];
   }));
   return gerarCsv([
     "operadora", "codigo_ibge", "municipio", "uf", "regiao", "populacao", "ranking_populacao",
     "latitude", "longitude", "tecnologias", "tecnologia_frequencia_mhz", "tipo_5g", "infraestrutura",
-    "endereco", "estacoes", "primeiro_licenciamento", "ultimo_licenciamento", "coordenada_divergente",
+    "endereco", "erbs", "estacoes", "primeiro_licenciamento", "ultimo_licenciamento", "coordenada_divergente",
     "metros_fora_do_municipio",
   ], linhas);
 }
@@ -52,9 +52,9 @@ export function csvDoComparativo(dados: Dados, c: Comparativo, municipios: numbe
   const cobertura = medidas.map((m) => tabelaDeCobertura(dados.cobertura, nomes, m, municipios).slice(1));
   const sinais = Object.keys(SINAIS).map((s) => s.toLowerCase());
   return gerarCsv(
-    ["operadora", "sites_no_recorte", "participacao", "sites_no_local",
-      ...GERACOES.map((g) => `sites_com_${g.nome.toLowerCase()}`),
-      "municipios_com_site", "municipios_com_5g", "municipios_no_filtro",
+    ["operadora", "erbs_no_recorte", "participacao", "erbs_no_local",
+      ...GERACOES.map((g) => `erbs_com_${g.nome.toLowerCase()}`),
+      "municipios_com_erb", "municipios_com_5g", "municipios_no_filtro",
       ...sinais.map((s) => `cobertura_moradores_${s}`), ...sinais.map((s) => `cobertura_area_${s}`),
       "periodo_cobertura"],
     c.operadoras.map((l, i) => [
@@ -69,7 +69,7 @@ export function csvDoComparativo(dados: Dados, c: Comparativo, municipios: numbe
 export function csvDasLacunas(dados: Dados, lacunas: Lacunas, tipo: TipoLacuna): string {
   return gerarCsv(
     ["lacuna", "codigo_ibge", "municipio", "uf", "regiao", "populacao", "ranking_populacao",
-      "sites", "sites_5g", "operadoras", "habitantes_por_site", "tecnologia_cobertura",
+      "erbs", "erbs_5g", "operadoras", "habitantes_por_erb", "tecnologia_cobertura",
       "cobertura_moradores", "moradores_sem_sinal", "periodo_cobertura"],
     lacunas.linhas.map((l) => {
       const m = dados.municipios[l.municipio];

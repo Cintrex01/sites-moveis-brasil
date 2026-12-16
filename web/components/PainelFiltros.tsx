@@ -23,7 +23,7 @@ interface Props {
   aoMudar: (mudancas: Partial<Filtros>) => void;
   aoRecolher: () => void;
   rodape: ReactNode; // datas das fontes
-  total: number; // sites no recorte, mostrado no botao do celular
+  total: number; // ERBs no recorte, mostrado no botao do celular
   saindo: boolean; // animando o fechamento
   ativos: number; // grupos de filtro em uso
 }
@@ -94,7 +94,7 @@ export default function PainelFiltros({
     <aside className={`filtros ${folha.classe}${saindo ? " saindo" : ""}`} id="filtros" aria-label="Filtros">
       {folha.alca}
       <header className="filtros-topo">
-        <p className="titulo">Sites de telefonia móvel no Brasil</p>
+        <p className="titulo">ERBs de telefonia móvel no Brasil</p>
         <button type="button" onClick={aoRecolher} aria-label="Fechar os filtros" title="Fechar os filtros">
           <Icone nome="recolher" />
         </button>
@@ -195,7 +195,7 @@ export default function PainelFiltros({
       <div className="rodape-da-folha">
         <button type="button" onClick={limpar} disabled={ativos === 0}>Limpar filtros</button>
         <button type="button" className="ver-sites" onClick={aoRecolher}>
-          Ver {formatarInteiro(total)} sites
+          Ver {formatarInteiro(total)} ERBs
         </button>
       </div>
     </aside>

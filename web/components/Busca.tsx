@@ -25,7 +25,7 @@ export default function Busca({ municipios, aoBuscarEstacao, aoEscolherMunicipio
     setBuscando(true);
     try {
       if (!(await aoBuscarEstacao(pedido.numero))) {
-        setAviso(`Estação ${pedido.numero} não encontrada nesta base.`);
+        setAviso(`ERB ${pedido.numero} não encontrada nesta base.`);
       }
     } catch (erro) {
       setAviso(`Não foi possível buscar: ${(erro as Error).message}`);
@@ -42,8 +42,8 @@ export default function Busca({ municipios, aoBuscarEstacao, aoEscolherMunicipio
   return (
     <div className="busca">
       <form onSubmit={enviar} role="search">
-        <input type="search" id="busca-principal" list="busca-municipios" value={texto} placeholder="Estação ou município"
-          aria-label="Número da estação ou nome do município"
+        <input type="search" id="busca-principal" list="busca-municipios" value={texto} placeholder="ERB ou município"
+          aria-label="Número da ERB (estação) ou nome do município"
           onChange={(e) => {
             const valor = e.target.value;
             setTexto(valor);

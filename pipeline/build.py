@@ -191,6 +191,19 @@ JOIN sites s ON s.operadora = e.operadora AND s.lat = e.lat AND s.lon = e.lon;
 """
 
 
+# tecnologias de cada ERB (estacao): o filtro de tecnologia vale para cada ERB, nao para a uniao do site
+ESTACAO_MASCARA_SQL = f"""
+CREATE TABLE estacao_mascara AS
+SELECT e.estacao, s.site_id,
+       ({" + ".join(f"max(CASE WHEN l.geracao = '{g}' THEN {bit} ELSE 0 END)" for g, bit in BITS.items())}
+       )::UTINYINT AS mascara
+FROM estacoes e
+JOIN linhas l USING (estacao)
+JOIN sites s ON s.operadora = e.operadora AND s.lat = e.lat AND s.lon = e.lon
+GROUP BY e.estacao, s.site_id;
+"""
+
+
 def _final_sites_sql():
     mask = " + ".join(f"CASE WHEN a.tem_{g.lower()} THEN {bit} ELSE 0 END" for g, bit in BITS.items())
     label = ", ".join(f"CASE WHEN a.tem_{g.lower()} THEN '{g}' END" for g in BITS)
@@ -259,6 +272,7 @@ def _quality_report(con):
     return {
         "linhas_brutas": one("SELECT count(*) FROM bruto"),
         "estacoes": one("SELECT count(DISTINCT estacao) FROM linhas"),
+        "estacoes_com_mascara": one("SELECT count(*) FROM estacao_mascara"),
         "estacoes_sem_coordenada_valida": one(
             "SELECT count(DISTINCT estacao) FROM linhas "
             "WHERE estacao NOT IN (SELECT estacao FROM estacao_coordenada)"),
@@ -299,6 +313,9 @@ def _validate(report, min_stations, max_missing):
         problems.append(f"{report['estacoes_sem_coordenada_valida']} estacoes sem coordenada")
     if report["municipios_sem_populacao"] > max_missing * report["municipios_ibge"]:
         problems.append(f"{report['municipios_sem_populacao']} municipios sem populacao")
+    com_ponto = report["estacoes"] - report["estacoes_sem_coordenada_valida"]
+    if report["estacoes_com_mascara"] != com_ponto:
+        problems.append(f"{report['estacoes_com_mascara']} ERBs com tecnologia, de {com_ponto} com ponto")
     if problems:
         raise ValueError("validacao falhou: " + "; ".join(problems))
 
@@ -323,6 +340,7 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
     con.execute(SITES_SQL)
     con.execute(_final_sites_sql())
     con.execute(EMISSOES_SQL)
+    con.execute(ESTACAO_MASCARA_SQL)
     _check_municipality(con, raw / "malha_conferencia.geojson")
 
     report = _quality_report(con)
@@ -333,12 +351,13 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
 
     # grava em arquivo temporario para nao deixar saida pela metade
     for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge"),
-                         ("emissoes", "site_id, geracao, tx_mhz, rx_mhz, largura_mhz")):
+                         ("emissoes", "site_id, geracao, tx_mhz, rx_mhz, largura_mhz"),
+                         ("estacao_mascara", "site_id, estacao")):
         partial = out / f"{table}.parquet.part"
         target = partial.as_posix().replace("'", "''")
         con.execute(f"COPY (SELECT * FROM {table} ORDER BY {order}) TO '{target}' "
                     "(FORMAT parquet, COMPRESSION zstd)")
-        partial.replace(out / f"{table}.parquet")
+        partial.replace(out / ("estacoes.parquet" if table == "estacao_mascara" else f"{table}.parquet"))
     (out / "qualidade.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     con.close()

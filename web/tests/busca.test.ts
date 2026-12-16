@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interpretarBusca, indiceDeEstacoes, normalizarEstacao, sitesDoLocal } from "../lib/busca.ts";
 import type { Sites } from "../lib/filtro.ts";
+import { comUmaErb } from "./util.ts";
 
 test("numero aceita espacos, pontos e texto ao redor", () => {
   assert.equal(normalizarEstacao(" 1.003.227.080 "), "1003227080");
@@ -15,9 +16,9 @@ test("cada estacao aponta para o seu site, mesmo com varias no site", () => {
 });
 
 test("o site encontrado vem antes dos vizinhos do mesmo local", () => {
-  const sites: Sites = {
+  const sites: Sites = comUmaErb({
     lat: [0, 0, 1], lon: [0, 0, 1], op: [0, 1, 0], mask: [4, 4, 4], mun: [0, 0, 0], local: [7, 7, 8],
-  };
+  });
   assert.deepEqual(sitesDoLocal(sites, 1), [1, 0]);
   assert.deepEqual(sitesDoLocal(sites, 2), [2]);
 });

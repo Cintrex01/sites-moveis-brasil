@@ -26,15 +26,15 @@ def _posicoes(lon, lat):
 
 
 def vizinhos_abaixo(sites):
-    """Para cada site, a tecnologia dos sites do mesmo local desenhados por dentro dele.
+    """Para cada site, as tecnologias dos sites do mesmo local desenhados por dentro dele.
 
-    Devolve dicionarios {"b<operadora>": mascara}. Sao as operadoras de indice maior no mesmo local; o mapa
-    usa isso para abrir os aneis conforme o filtro.
+    Devolve dicionarios {"b<operadora>": ms}, com o "ms" de cada um (combinacoes de tecnologia das
+    ERBs). Sao as operadoras de indice maior no mesmo local; o mapa usa isso para abrir os aneis conforme o filtro.
     """
     locais = {}
     for site in sites:
         locais.setdefault(site["local"], []).append(site)
-    return [{f"b{outro['op']}": outro["mask"] for outro in locais[site["local"]] if outro["op"] > site["op"]}
+    return [{f"b{outro['op']}": outro["ms"] for outro in locais[site["local"]] if outro["op"] > site["op"]}
             for site in sites]
 
 

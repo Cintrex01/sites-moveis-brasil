@@ -1,5 +1,26 @@
 # Registro de mudanças
 
+## Contagem por ERB (16/12/2026)
+
+- **A unidade de contagem passou a ser a ERB** (estação rádio base), como na Anatel e na Teleco: 114.459 no total.
+  Os totais por operadora e por tecnologia batem com a Teleco de out/26 (por exemplo, Vivo 5G: 22.462).
+- O **filtro de tecnologia vale para cada ERB**, e não para a união das ERBs de um ponto. Uma ERB pode ter mais de
+  uma tecnologia, então a soma por tecnologia passa do total.
+- O **ponto do mapa** continua sendo uma operadora em uma coordenada (111.508), agora com o número de ERBs.
+  O painel de detalhe diz quantas ERBs há no ponto.
+- Textos da interface, do CSV (`erbs`, `erbs_no_recorte`, `habitantes_por_erb`...) e da página "Sobre os dados"
+  trocaram "site" por "ERB" ou "ponto". O CSV dos pontos ganhou a coluna `erbs`; o arquivo se chama `erbs.csv`.
+- Pipeline: `build.py` grava `data/processed/estacoes.parquet` (tecnologias de cada ERB) e confere que a união
+  fecha com a de cada ponto. `export_web.py` acrescenta `n`, `ms` e `erbMask` em `sites.json`; os blocos do mapa
+  trazem `ms` no lugar de `mask`.
+- Pendente: `banco/` e `docs/GUIA-REPLICACAO.md` seguem com "site" e sem as tecnologias por ERB.
+
+## Base da Anatel de 10/12/2026
+
+- Fonte atualizada para o arquivo de estações de 10/12/2026. O conteúdo é o mesmo do de 24/11/2026: só a data
+  mudou no painel. A cobertura (09/2026) não tem versão nova.
+- A Anatel passou a entregar o CSV dentro de uma pasta no ZIP; `pipeline/download.py` aceita os dois formatos.
+
 ## Posição do mapa (30/11/2026)
 
 - **Limpar filtros** e voltar uma lista de local para "Todos" mantêm a posição do mapa. Escolher um local

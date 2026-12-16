@@ -11,7 +11,7 @@ const FONTES = [
     orgao: "Anatel",
     nome: "Estações do Serviço Móvel Pessoal",
     url: "https://www.anatel.gov.br/dadosabertos/paineis_de_dados/outorga_e_licenciamento/estacoes_smp.zip",
-    uso: "Sites, operadoras, tecnologias, frequências, coordenadas e endereços",
+    uso: "ERBs, operadoras, tecnologias, frequências, coordenadas e endereços",
   },
   {
     orgao: "Anatel",
@@ -29,13 +29,13 @@ const FONTES = [
     orgao: "IBGE",
     nome: "Estimativas de população (tabela 6579, variável 9324)",
     url: "https://sidra.ibge.gov.br/tabela/6579",
-    uso: "População, rankings Top N e habitantes por site",
+    uso: "População, rankings Top N e habitantes por ERB",
   },
   {
     orgao: "IBGE",
     nome: "API de malhas geográficas (qualidades mínima, intermediária e máxima)",
     url: "https://servicodados.ibge.gov.br/api/docs/malhas?versao=4",
-    uso: "Contornos do mapa e conferência do município de cada site",
+    uso: "Contornos do mapa e conferência do município de cada ponto",
   },
   {
     orgao: "OpenFreeMap",
@@ -46,16 +46,16 @@ const FONTES = [
 ];
 
 const CAMPOS_ESTACOES: [string, string][] = [
-  ["Número Estação", "Identifica a estação"],
+  ["Número Estação", "Identifica a ERB"],
   ["Empresa Estação", "Operadora"],
-  ["Latitude decimal, Longitude decimal", "Posição do site"],
+  ["Latitude decimal, Longitude decimal", "Posição da ERB"],
   ["Geração", "2G, 3G, 4G ou 5G"],
   ["Faixa Estação", "Faixa em MHz"],
-  ["FreqTxMHz, FreqRxMHz", "Frequências de transmissão e recepção, no detalhe do site"],
+  ["FreqTxMHz, FreqRxMHz", "Frequências de transmissão e recepção, no detalhe do ponto"],
   ["Designação Emissão", "Largura de banda, lida dos quatro primeiros caracteres"],
   ["Tipo de Tecnologia 5G", "Modalidade do 5G (SA, NSA)"],
   ["ClassInfraFisica", "Tipo de infraestrutura"],
-  ["Data Primeiro Licenciamento, Data Licenciamento", "Primeiro e último licenciamento do site"],
+  ["Data Primeiro Licenciamento, Data Licenciamento", "Primeiro e último licenciamento do ponto"],
   ["EnderecoEstacao, EndNumero, EndBairro", "Endereço"],
   ["Código IBGE", "Município"],
   ["Código Nacional", "DDD, guardado na base de municípios e ainda sem filtro na tela"],
@@ -112,11 +112,11 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
       <section>
         <h2>O que este painel mostra</h2>
         <p>
-          Sites de telefonia móvel licenciados no Brasil e a cobertura estimada de sinal, a partir de dados
-          públicos da Anatel e do IBGE. Não é um serviço oficial desses órgãos.
+          ERBs (estações rádio base) de telefonia móvel licenciadas no Brasil e a cobertura estimada de sinal, a
+          partir de dados públicos da Anatel e do IBGE. Não é um serviço oficial desses órgãos.
         </p>
         <ul>
-          <li>Estações: arquivo da Anatel de <strong>{atualizacao}</strong>.</li>
+          <li>ERBs: arquivo da Anatel de <strong>{atualizacao}</strong>.</li>
           <li>Cobertura: trimestre <strong>{periodo}</strong>.</li>
           <li>População: estimativa do IBGE de <strong>{meta.anoPopulacao}</strong>.</li>
         </ul>
@@ -149,12 +149,12 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           <tbody>
             {[
               ["Linhas no arquivo de estações", q.linhas_brutas],
-              ["Estações", q.estacoes],
-              ["Sites (operadora + local)", q.sites],
+              ["ERBs (estações licenciadas)", q.estacoes],
+              ["Pontos no mapa (operadora + local)", q.sites],
               ["Locais físicos", q.locais_fisicos],
               ["Locais com mais de uma operadora", q.locais_compartilhados],
               ["Municípios na base do IBGE", municipios.length],
-              ["Municípios sem nenhum site", q.municipios_sem_site],
+              ["Municípios sem nenhuma ERB", q.municipios_sem_site],
             ].map(([nome, valor]) => (
               <tr key={nome}><td>{nome}</td><td>{n(valor as number)}</td></tr>
             ))}
@@ -164,12 +164,12 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
         <table>
           <tbody>
             {[
-              ["Estações descartadas por falta de coordenada válida", q.estacoes_sem_coordenada_valida],
-              ["Sites sem tecnologia informada", q.sites_sem_geracao],
-              ["Sites sem tipo de infraestrutura", q.sites_sem_infraestrutura],
-              ["Sites com coordenadas divergentes", q.sites_coordenada_divergente],
-              ["Sites com município divergente", q.sites_municipio_divergente],
-              ["Sites a mais de 500 m do município declarado", q.sites_fora_do_municipio],
+              ["ERBs descartadas por falta de coordenada válida", q.estacoes_sem_coordenada_valida],
+              ["Pontos sem tecnologia informada", q.sites_sem_geracao],
+              ["Pontos sem tipo de infraestrutura", q.sites_sem_infraestrutura],
+              ["Pontos com coordenadas divergentes", q.sites_coordenada_divergente],
+              ["Pontos com município divergente", q.sites_municipio_divergente],
+              ["Pontos a mais de 500 m do município declarado", q.sites_fora_do_municipio],
             ].map(([nome, valor]) => (
               <tr key={nome}><td>{nome}</td><td>{n(valor as number)}</td></tr>
             ))}
@@ -198,15 +198,18 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           <li>Linhas repetidas nas colunas usadas são removidas.</li>
           <li>Coordenadas são arredondadas em 5 casas (cerca de 1 m). As que caem fora do Brasil e das ilhas
             oceânicas são descartadas.</li>
-          <li>Cada estação fica com a coordenada mais frequente em suas linhas. Diferenças acima de cerca de
+          <li>Cada ERB fica com a coordenada mais frequente em suas linhas. Diferenças acima de cerca de
             1 km são sinalizadas.</li>
-          <li>O município vem preenchido só em parte das linhas: vale o código mais frequente da estação.</li>
+          <li>O município vem preenchido só em parte das linhas: vale o código mais frequente da ERB.</li>
           <li>Nomes de operadoras e grafias do tipo de infraestrutura são padronizados.</li>
-          <li><strong>Um site é uma operadora em uma coordenada.</strong> Estações da mesma operadora no mesmo
-            ponto formam um só site.</li>
+          <li><strong>A contagem é de ERBs</strong>, como na Anatel e na Teleco: cada número de estação é uma ERB.
+            Uma ERB pode ter mais de uma tecnologia; por isso a soma por tecnologia passa do total, e o filtro de
+            tecnologia vale para cada ERB.</li>
+          <li><strong>Um ponto do mapa é uma operadora em uma coordenada.</strong> ERBs da mesma operadora no
+            mesmo lugar formam um só ponto, que mostra quantas são.</li>
           <li>A coordenada é comparada com o contorno do município declarado (malha de qualidade máxima).
-            Sites a mais de 500 m dele são sinalizados no detalhe e no CSV, sem mudar de município.</li>
-          <li>No detalhe, as frequências são as combinações distintas de todas as estações do site. Mais de
+            Pontos a mais de 500 m dele são sinalizados no detalhe e no CSV, sem mudar de município.</li>
+          <li>No detalhe, as frequências são as combinações distintas de todas as ERBs do ponto. Mais de
             três com a mesma geração e largura aparecem resumidas em um intervalo.</li>
           <li>Na cobertura, códigos que não são municípios (massas d’água) são descartados.</li>
           <li>O processamento é interrompido se faltarem registros demais ou se houver percentuais inválidos.</li>
@@ -218,14 +221,14 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
         <dl>
           <dt>Locais físicos</dt>
           <dd>Coordenadas distintas, juntando as operadoras.</dd>
-          <dt>Municípios com site</dt>
-          <dd>Municípios com ao menos um site que atende os filtros.</dd>
+          <dt>Municípios com ERB</dt>
+          <dd>Municípios com ao menos uma ERB que atende os filtros.</dd>
           <dt>Com 5G</dt>
-          <dd>Percentual dos sites filtrados que têm 5G.</dd>
-          <dt>Habitantes por site</dt>
-          <dd>População estimada pelo IBGE dividida pelos sites filtrados.</dd>
-          <dt>% dos sites no filtro de tecnologia</dt>
-          <dd>Sites que atendem o filtro de tecnologia sobre todos os sites do local e das operadoras.</dd>
+          <dd>Percentual das ERBs filtradas que têm 5G.</dd>
+          <dt>Habitantes por ERB</dt>
+          <dd>População estimada pelo IBGE dividida pelas ERBs filtradas.</dd>
+          <dt>% das ERBs no filtro de tecnologia</dt>
+          <dd>ERBs que atendem o filtro de tecnologia sobre todas as ERBs do local e das operadoras.</dd>
           <dt>Top N municípios</dt>
           <dd>Ordem por população, no país ou dentro de cada estado.</dd>
           <dt>Filtro de tecnologia</dt>
@@ -238,28 +241,31 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           <dt>Moradores sem sinal</dt>
           <dd>Moradores do Censo multiplicados pela parcela não coberta.</dd>
           <dt>Lacunas</dt>
-          <dd>“Sem 5G” e “Sem 4G” contam sites licenciados; “População sem sinal” usa a cobertura estimada.
-            “Uma só operadora” considera os sites de todas as operadoras.</dd>
+          <dd>“Sem 5G” e “Sem 4G” contam ERBs licenciadas; “População sem sinal” usa a cobertura estimada.
+            “Uma só operadora” considera as ERBs de todas as operadoras.</dd>
           <dt>Mapa</dt>
           <dd>Quantidades aparecem como círculos com área proporcional ao valor. Proporções colorem as áreas:
             até cinco classes com quantidades parecidas de áreas e, na cobertura, limites fixos de 20%, 50%,
-            80%, 95% e 100%. Em “Sites”, operadoras no mesmo local viram anéis concêntricos.</dd>
+            80%, 95% e 100%. Em “ERBs”, operadoras no mesmo local viram anéis concêntricos.</dd>
           <dt>Por operadora</dt>
-          <dd>Um mapa por operadora com a participação dela nos sites de cada área, todos na mesma escala.</dd>
+          <dd>Um mapa por operadora com a participação dela nas ERBs de cada área, todos na mesma escala.</dd>
         </dl>
       </section>
 
       <section>
         <h2>Limitações</h2>
         <ul>
-          <li>Site licenciado não garante equipamento ligado, e a base não mostra o que foi desligado.</li>
+          <li>ERB licenciada não garante equipamento ligado, e a base não mostra o que foi desligado.</li>
           <li>Coordenadas e municípios são declarados à Anatel. A conferência aponta divergências, mas não
             diz qual dos dois está errado.</li>
-          <li>Pontos da mesma operadora a poucos metros contam como sites distintos, o que afeta
-            principalmente o filtro “Somente”.</li>
+          <li>Um local físico é a mesma coordenada com precisão de cerca de 1 m, não um cadastro de torres.
+            ERBs a poucos metros uma da outra ficam em locais diferentes, então os locais físicos tendem a ser
+            contados a mais e o compartilhamento de torre, a menos.</li>
+          <li>A base marca “Ran Sharing” no tipo de infraestrutura só de parte das ERBs, e a maioria das
+            operadoras não preenche esse campo. O compartilhamento de rede real é provavelmente maior.</li>
           <li>As datas de licenciamento não indicam quando o 5G foi ativado.</li>
-          <li>A cobertura é uma estimativa, não uma medição em campo, e tem data diferente da base de sites.</li>
-          <li>O arquivo de cobertura não traz todas as operadoras dos sites e inclui outros nomes, como LIGUE e
+          <li>A cobertura é uma estimativa, não uma medição em campo, e tem data diferente da base de ERBs.</li>
+          <li>O arquivo de cobertura não traz todas as operadoras das ERBs e inclui outros nomes, como LIGUE e
             SUMICITY, sem equivalência feita aqui.</li>
           <li>As lacunas não consideram acordos de compartilhamento entre operadoras.</li>
           <li>No mapa do país os contornos são simplificados; os detalhados entram ao escolher um estado ou

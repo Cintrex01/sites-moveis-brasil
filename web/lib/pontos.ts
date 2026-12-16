@@ -8,8 +8,17 @@ function mascarasAceitas(f: Filtros): number[] {
   return Array.from({ length: 16 }, (_, m) => m).filter((m) => atendeTecnologia(m, f.geracoes, f.modo));
 }
 
-/** Mesmo criterio de agregar(): local, operadora e tecnologia. */
-export function filtroDosPontos(f: Filtros): Expressao {
+/**
+ * Valores de "ms" (combinacoes de tecnologia das ERBs de um ponto) com ao menos uma ERB que passa no
+ * filtro. O MapLibre nao tem operacoes de bits, entao a lista sai pronta daqui.
+ */
+export function conjuntosAceitos(f: Filtros, conjuntos: number[]): number[] {
+  const aceitas = mascarasAceitas(f);
+  return conjuntos.filter((c) => aceitas.some((m) => c & (1 << m)));
+}
+
+/** Mesmo criterio de agregar(): local, operadora e tecnologia de cada ERB. */
+export function filtroDosPontos(f: Filtros, conjuntos: number[]): Expressao {
   const condicoes: Expressao[] = [];
   const igual = (campo: string, valor: string) => condicoes.push(["==", ["get", campo], valor]);
   if (f.regiao) igual("regiao", f.regiao);
@@ -17,18 +26,18 @@ export function filtroDosPontos(f: Filtros): Expressao {
   if (f.municipio) igual("mun", f.municipio);
   if (f.topN > 0) condicoes.push(["<=", ["get", f.topEscopo === "uf" ? "rankUf" : "rank"], f.topN]);
   if (f.operadoras.length) condicoes.push(["in", ["get", "op"], ["literal", f.operadoras]]);
-  if (f.geracoes) condicoes.push(["in", ["get", "mask"], ["literal", mascarasAceitas(f)]]);
+  if (f.geracoes) condicoes.push(["in", ["get", "ms"], ["literal", conjuntosAceitos(f, conjuntos)]]);
   return ["all", ...condicoes];
 }
 
 /**
- * Sites no mesmo local viram aneis concentricos: cada um cresce conforme quantos sites visiveis
- * ficam por dentro dele. A propriedade b<operadora> guarda a tecnologia de cada um desses.
+ * Pontos no mesmo local viram aneis concentricos: cada um cresce conforme quantos pontos visiveis
+ * ficam por dentro dele. A propriedade b<operadora> guarda o "ms" de cada um desses.
  */
-export function escalaDosPontos(f: Filtros, totalOperadoras: number): Expressao {
+export function escalaDosPontos(f: Filtros, totalOperadoras: number, conjuntos: number[]): Expressao {
   const operadoras = f.operadoras.length
     ? f.operadoras : Array.from({ length: totalOperadoras }, (_, i) => i);
-  const aceitas = mascarasAceitas(f);
+  const aceitas = conjuntosAceitos(f, conjuntos);
   const porDentro = operadoras.map(
     (op) => ["case", ["in", ["get", `b${op}`], ["literal", aceitas]], 1, 0]);
   return ["+", 1, ["*", 0.8, ["+", 0, ...porDentro]]];

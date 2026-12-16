@@ -66,7 +66,7 @@ export default function Menu({
       <nav className={gaveta ? `menu${saindo}` : "menu"} aria-label="Menu principal" ref={caixa}>
         {gaveta && (
           <>
-            <p className="titulo">Sites de telefonia móvel no Brasil</p>
+            <p className="titulo">ERBs de telefonia móvel no Brasil</p>
             <button type="button" onClick={aoFechar}>
               <Icone nome="recolher" />
               <span>Fechar</span>

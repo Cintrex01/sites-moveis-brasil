@@ -3,8 +3,8 @@ import { SCRIPT_DO_TEMA } from "../lib/tema.ts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Sites móveis no Brasil",
-  description: "Mapa interativo dos sites de telefonia móvel com dados da Anatel e do IBGE.",
+  title: "ERBs móveis no Brasil",
+  description: "Mapa interativo das ERBs de telefonia móvel com dados da Anatel e do IBGE.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

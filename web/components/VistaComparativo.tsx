@@ -27,7 +27,7 @@ export default function VistaComparativo({
   const [medida, setMedida] = useState<Medida>("pessoas");
   const { paleta } = useTema();
   const bloco = useTabelasEmpilhaveis<HTMLDivElement>();
-  if (linhas.length === 0) return <p>Nenhum site nos locais filtrados.</p>;
+  if (linhas.length === 0) return <p>Nenhuma ERB nos locais filtrados.</p>;
   const maior = Math.max(...linhas.map((l) => l.participacao), 0.0001);
   const principais = PRINCIPAIS.map((n) => operadoras.indexOf(n)).filter((i) => i >= 0);
   const grupos = [
@@ -48,8 +48,8 @@ export default function VistaComparativo({
         <table>
           <thead>
             <tr>
-              <th>Operadora</th><th className="celula-barra">Participação nos sites</th><th>Sites</th>
-              <th>Municípios com site</th><th>% dos municípios</th>
+              <th>Operadora</th><th className="celula-barra">Participação nas ERBs</th><th>ERBs</th>
+              <th>Municípios com ERB</th><th>% dos municípios</th>
             </tr>
           </thead>
           <tbody>
@@ -77,12 +77,12 @@ export default function VistaComparativo({
       <section>
         <h2>Tecnologias por operadora</h2>
         <p className="ajuda">
-          Percentual dos sites de cada operadora nos locais filtrados. Não usa o filtro de tecnologia.
+          Percentual das ERBs de cada operadora nos locais filtrados. Não usa o filtro de tecnologia.
         </p>
         <table>
           <thead>
             <tr>
-              <th>Operadora</th><th>Sites</th>
+              <th>Operadora</th><th>ERBs</th>
               {GERACOES.map((g) => <th key={g.nome}>Com {g.nome}</th>)}
               <th>Municípios com 5G</th>
             </tr>
@@ -105,7 +105,7 @@ export default function VistaComparativo({
         <p className="ajuda">
           Estimativa da Anatel ({cobertura.periodo.replace("-", "/")}) nos locais filtrados, sobre a base do
           Censo. Não usa o filtro de tecnologia. “Todas” é a união das operadoras. O arquivo de cobertura
-          também traz nomes sem site nesta tabela, como LIGUE e SUMICITY, que entram só em “Todas”.
+          também traz nomes sem ERB nesta tabela, como LIGUE e SUMICITY, que entram só em “Todas”.
           “Sem dado” indica que o arquivo não traz a combinação de operadora e tecnologia.
         </p>
         <div className="grupo" role="group" aria-label="Medida de cobertura">
@@ -138,7 +138,7 @@ export default function VistaComparativo({
       {ufs.length > 0 && (
         <section>
           <h2>Divisão por estado</h2>
-          <p className="ajuda">Sites no recorte, do estado com mais sites para o com menos.</p>
+          <p className="ajuda">ERBs no recorte, do estado com mais ERBs para o com menos.</p>
           <p className="chaves">
             {grupos.map((g) => <span key={g.nome}><i style={{ background: g.cor }} />{g.nome}</span>)}
           </p>

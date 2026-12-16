@@ -88,8 +88,8 @@ function Atalhos({ coordenada, maps, estacao }: { coordenada: string; maps: stri
         </button>
         <button type="button" disabled={!estacao}
           onClick={() => copiar(
-            linkDoSite(window.location.origin + window.location.pathname, estacao!), "Link do site copiado.")}>
-          <Icone nome="link" /><span><span className="so-leitor">Copiar </span>Link do site</span>
+            linkDoSite(window.location.origin + window.location.pathname, estacao!), "Link da ERB copiado.")}>
+          <Icone nome="link" /><span><span className="so-leitor">Copiar </span>Link da ERB</span>
         </button>
       </div>
       <p className="confirmacao" role="status">{confirmacao}</p>
@@ -125,7 +125,7 @@ function Site({ dados, indice, detalhe, destaque }: {
         <p>{municipio.nome} ({municipio.uf})</p>
         {detalhe && (
           <p className="numeros">
-            {detalhe.estacoes.length > 1 ? "Estações " : "Estação "}
+            {detalhe.estacoes.length > 1 ? "ERBs " : "ERB "}
             {detalhe.estacoes.map((e, posicao) => (
               <Fragment key={e}>
                 {posicao > 0 && ", "}
@@ -141,7 +141,7 @@ function Site({ dados, indice, detalhe, destaque }: {
 
       {detalhe && (detalhe.coordDivergente || detalhe.foraMunicipio > 0) && (
         <p className="alerta">
-          {detalhe.coordDivergente && "Há registros deste site com coordenadas diferentes. "}
+          {detalhe.coordDivergente && "Há registros desta ERB com coordenadas diferentes. "}
           {detalhe.foraMunicipio > 0 && `A coordenada fica a cerca de ${
             formatarInteiro(detalhe.foraMunicipio)} m fora do município declarado.`}
         </p>
@@ -207,6 +207,7 @@ export default function DetalheSites({ dados, indices, destaque, aoFechar, saind
     return () => { ativo = false; };
   }, [dados, indices]);
 
+  const erbsNoPonto = indices.reduce((s, i) => s + dados.sites.n[i], 0);
   const operadoraDe = (i: number) => dados.meta.operadoras[dados.sites.op[i]];
   // a mesma operadora pode aparecer mais de uma vez em pontos muito proximos
   const nomeNaEscolha = (i: number) => {
@@ -215,15 +216,15 @@ export default function DetalheSites({ dados, indices, destaque, aoFechar, saind
   };
 
   return (
-    <section ref={painel} tabIndex={-1} aria-label="Detalhes dos sites"
+    <section ref={painel} tabIndex={-1} aria-label="Detalhes das ERBs"
       className={`detalhe ${folha.classe}${saindo ? " saindo" : ""}`}>
       {folha.alca}
       <header>
-        <h2>{indices.length === 1 ? "1 site neste ponto" : `${indices.length} sites neste ponto`}</h2>
+        <h2>{erbsNoPonto === 1 ? "1 ERB neste ponto" : `${erbsNoPonto} ERBs neste ponto`}</h2>
         <button type="button" onClick={aoFechar} aria-label="Fechar detalhes">×</button>
       </header>
       {visiveis.length > 1 && (
-        <div className="escolha-do-site" role="group" aria-label="Site mostrado">
+        <div className="escolha-do-site" role="group" aria-label="Operadora mostrada">
           {visiveis.map((i) => (
             <button key={i} type="button" aria-pressed={i === atual}
               onClick={() => setEscolha({ de: indices, indice: i })}>

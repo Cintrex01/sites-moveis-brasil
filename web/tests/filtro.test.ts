@@ -11,6 +11,7 @@ import { deveEnquadrar,
   type Municipio,
   type Sites,
 } from "../lib/filtro.ts";
+import { comErbs, comUmaErb } from "./util.ts";
 
 const municipios: Municipio[] = [
   { codigo: "3550308", nome: "São Paulo", uf: "SP", regiao: "Sudeste", populacao: 1000, rank: 1, rankUf: 1 },
@@ -19,14 +20,14 @@ const municipios: Municipio[] = [
 ];
 
 // operadoras 0 e 1; os dois primeiros sites dividem o mesmo local
-const sites: Sites = {
+const sites: Sites = comUmaErb({
   lat: [0, 0, 1, 2],
   lon: [0, 0, 1, 2],
   op: [0, 1, 0, 1],
   mask: [4, 12, 8, 6],
   mun: [0, 0, 1, 2],
   local: [0, 0, 1, 2],
-};
+});
 
 const rodar = (mudancas: Partial<typeof FILTROS_INICIAIS> = {}) =>
   agregar(sites, municipios, 2, { ...FILTROS_INICIAIS, ...mudancas });
@@ -100,4 +101,27 @@ test("o mapa se aproxima ao escolher um local, e nao ao remover", () => {
   assert.ok(!deveEnquadrar(muriae, mg)); // tirar so o municipio
   assert.ok(!deveEnquadrar({ ...mg, regiao: "Sudeste" }, { ...nada, regiao: "Sudeste" }));
   assert.ok(!deveEnquadrar(nada, nada));
+});
+
+test("a contagem e de ERBs, e a tecnologia vale para cada ERB", () => {
+  // ponto 0: ERB 4G e ERB 5G; ponto 1: uma ERB 4G+5G
+  const duas = comErbs(
+    { lat: [0, 1], lon: [0, 1], op: [0, 0], mun: [0, 0], local: [0, 1] },
+    [[4, 8], [12]],
+  );
+  const contar = (m: Partial<typeof FILTROS_INICIAIS>) =>
+    agregar(duas, municipios, 1, { ...FILTROS_INICIAIS, ...m });
+  const todas = contar({});
+  assert.equal(todas.total, 3);
+  assert.equal(todas.pontos, 2);
+  assert.equal(todas.com5g, 2);
+  // 4G e 5G ao mesmo tempo: so a ERB do ponto 1 (a uniao do ponto 0 teria as duas, mas nenhuma ERB tem)
+  const ambas = contar({ geracoes: 12 });
+  assert.equal(ambas.total, 1);
+  assert.deepEqual(ambas.indices, [1]);
+  // somente 4G: a ERB 4G do ponto 0
+  const so4g = contar({ geracoes: 4, modo: "somente" });
+  assert.equal(so4g.total, 1);
+  assert.deepEqual(so4g.indices, [0]);
+  assert.equal(contar({ geracoes: 8 }).total, 2);
 });

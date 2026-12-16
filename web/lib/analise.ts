@@ -1,4 +1,5 @@
 // Comparativo entre operadoras e analise de lacunas (logica pura).
+// Nos nomes deste arquivo, "sites" sao ERBs (estacoes): cada ERB e filtrada pelas proprias tecnologias.
 import {
   GERACOES,
   atendeGeografia,
@@ -14,18 +15,18 @@ const BIT_5G = 8;
 
 export interface LinhaOperadora {
   operadora: number;
-  sites: number; // local + tecnologia
-  participacao: number; // sobre os sites de todas as operadoras no mesmo recorte
-  base: number; // sites no local, com qualquer tecnologia
+  sites: number; // ERBs no local e na tecnologia
+  participacao: number; // sobre as ERBs de todas as operadoras no mesmo recorte
+  base: number; // ERBs no local, com qualquer tecnologia
   porGeracao: number[]; // sobre a base, na ordem de GERACOES
-  municipios: number; // com ao menos um site no recorte
-  municipios5g: number; // com ao menos um site 5G, na base
+  municipios: number; // com ao menos uma ERB no recorte
+  municipios5g: number; // com ao menos uma ERB 5G, na base
 }
 
 export interface LinhaUf {
   uf: string;
   total: number;
-  porOperadora: number[]; // sites no recorte
+  porOperadora: number[]; // ERBs no recorte
 }
 
 export interface Comparativo {
@@ -53,11 +54,12 @@ export function comparar(
   const ufs = new Map<string, LinhaUf>();
   let total = 0;
 
-  for (let i = 0; i < sites.op.length; i++) {
+  for (let e = 0; e < sites.erbMask.length; e++) {
+    const i = sites.erbSite[e];
     const mun = sites.mun[i];
     if (!noFiltro[mun]) continue;
     const linha = linhas[sites.op[i]];
-    const mask = sites.mask[i];
+    const mask = sites.erbMask[e];
     linha.base++;
     GERACOES.forEach((g, k) => {
       if (mask & g.bit) linha.porGeracao[k]++;
@@ -95,7 +97,7 @@ export interface ParticipacaoNaArea {
 }
 
 /**
- * Sites por operadora em cada UF (codigo de 2 digitos) ou municipio. Segue local e tecnologia;
+ * ERBs por operadora em cada UF (codigo de 2 digitos) ou municipio. Segue local e tecnologia;
  * o filtro de operadora nao se aplica, para a participacao ser sobre todas.
  */
 export function participacaoPorArea(
@@ -108,9 +110,10 @@ export function participacaoPorArea(
   const chaves = municipios.map((m) =>
     atendeGeografia(m, f) ? (porMunicipio ? m.codigo : m.codigo.slice(0, 2)) : null);
   const areas = new Map<string, ParticipacaoNaArea>();
-  for (let i = 0; i < sites.op.length; i++) {
+  for (let e = 0; e < sites.erbMask.length; e++) {
+    const i = sites.erbSite[e];
     const chave = chaves[sites.mun[i]];
-    if (chave === null || !atendeTecnologia(sites.mask[i], f.geracoes, f.modo)) continue;
+    if (chave === null || !atendeTecnologia(sites.erbMask[e], f.geracoes, f.modo)) continue;
     let area = areas.get(chave);
     if (!area) areas.set(chave, (area = { total: 0, porOperadora: new Array(totalOperadoras).fill(0) }));
     area.total++;
@@ -128,8 +131,8 @@ export const LACUNAS: Record<TipoLacuna, string> = {
   semSinal5g: "População sem sinal 5G",
   semSinal4g: "População sem sinal 4G",
   umaOperadora: "Uma só operadora",
-  semSite: "Sem nenhum site",
-  habitantes: "Mais habitantes por site",
+  semSite: "Sem nenhuma ERB",
+  habitantes: "Mais habitantes por ERB",
 };
 
 /** Tecnologia de cobertura que acompanha cada tipo de lacuna. */
@@ -185,12 +188,13 @@ export function analisarLacunas(
     atendeGeografia(m, f) ? { sites: 0, sites4g: 0, sites5g: 0, operadoras: new Set<number>() } : null,
   );
 
-  for (let i = 0; i < sites.op.length; i++) {
+  for (let e = 0; e < sites.erbMask.length; e++) {
+    const i = sites.erbSite[e];
     const a = acumulado[sites.mun[i]];
     if (!a || (!considerarTodas && !marcadas.has(sites.op[i]))) continue;
     a.sites++;
-    if (sites.mask[i] & BIT_4G) a.sites4g++;
-    if (sites.mask[i] & BIT_5G) a.sites5g++;
+    if (sites.erbMask[e] & BIT_4G) a.sites4g++;
+    if (sites.erbMask[e] & BIT_5G) a.sites5g++;
     a.operadoras.add(sites.op[i]);
   }
 
