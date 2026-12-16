@@ -151,8 +151,6 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
               ["Linhas no arquivo de estações", q.linhas_brutas],
               ["ERBs (estações licenciadas)", q.estacoes],
               ["Pontos no mapa (operadora + local)", q.sites],
-              ["Locais físicos", q.locais_fisicos],
-              ["Locais com mais de uma operadora", q.locais_compartilhados],
               ["Municípios na base do IBGE", municipios.length],
               ["Municípios sem nenhuma ERB", q.municipios_sem_site],
             ].map(([nome, valor]) => (
@@ -258,9 +256,9 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           <li>ERB licenciada não garante equipamento ligado, e a base não mostra o que foi desligado.</li>
           <li>Coordenadas e municípios são declarados à Anatel. A conferência aponta divergências, mas não
             diz qual dos dois está errado.</li>
-          <li>Um local físico é a mesma coordenada com precisão de cerca de 1 m, não um cadastro de torres.
-            ERBs a poucos metros uma da outra ficam em locais diferentes, então os locais físicos tendem a ser
-            contados a mais e o compartilhamento de torre, a menos.</li>
+          <li>Cada ERB é mostrada com a coordenada que a operadora declarou, e ERBs da mesma torre costumam
+            diferir em alguns metros. Ao clicar ou buscar, o painel junta as ERBs de pontos a até 10 m um do
+            outro, de qualquer operadora.</li>
           <li>A base marca “Ran Sharing” no tipo de infraestrutura só de parte das ERBs, e a maioria das
             operadoras não preenche esse campo. O compartilhamento de rede real é provavelmente maior.</li>
           <li>As datas de licenciamento não indicam quando o 5G foi ativado.</li>

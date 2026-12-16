@@ -1,5 +1,15 @@
 # Registro de mudanças
 
+## ERBs vizinhas juntas e fim dos "locais físicos" (16/12/2026)
+
+- **Caso corrigido:** duas ERBs da TIM em Porto Seguro (1014174730 e 1015701067) ficam a cerca de 1 m uma da outra.
+  Eram pontos separados e o clique só juntava pontos a até 4 pixels na tela: no zoom máximo (1 m = cerca de 28 px)
+  aparecia uma ERB por vez, e afastando o zoom as duas apareciam.
+- Agora o clique, a busca por número de ERB e o link `?estacao=` mostram juntas as ERBs de **pontos a até 10 m**, de
+  qualquer operadora, em qualquer zoom. Em 24% dos pontos há algum vizinho nesse raio, e o maior grupo tem 4 pontos.
+- O indicador **"locais físicos"** saiu do painel e da página "Sobre os dados". Os anéis concêntricos do mapa
+  continuam usando a coordenada igual (arredondada em 5 casas) para abrir operadoras no mesmo ponto.
+
 ## Contagem por ERB (16/12/2026)
 
 - **A unidade de contagem passou a ser a ERB** (estação rádio base), como na Anatel e na Teleco: 114.459 no total.

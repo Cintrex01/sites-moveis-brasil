@@ -114,7 +114,6 @@ export interface Resultado {
   pontos: number; // indices.length
   total: number; // ERBs no recorte
   base: number;
-  locais: number;
   com5g: number;
   municipiosNoFiltro: number;
   municipiosComSite: number;
@@ -143,7 +142,6 @@ export function agregar(
 
   const operadoras = new Set(f.operadoras);
   const porOperadora = new Array<number>(totalOperadoras).fill(0);
-  const locais = new Set<number>();
   const indices: number[] = [];
   let base = 0;
   let total = 0;
@@ -170,7 +168,6 @@ export function agregar(
     if (i !== ultimo) {
       ultimo = i;
       indices.push(i);
-      locais.add(sites.local[i]);
     }
     if (tecnologias & 8) com5g++;
   }
@@ -183,7 +180,6 @@ export function agregar(
     pontos: indices.length,
     total,
     base,
-    locais: locais.size,
     com5g,
     municipiosNoFiltro: porMunicipio.size,
     municipiosComSite,

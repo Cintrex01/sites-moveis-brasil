@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interpretarBusca, indiceDeEstacoes, normalizarEstacao, sitesDoLocal } from "../lib/busca.ts";
+import { interpretarBusca, indiceDeEstacoes, normalizarEstacao, pontosProximos } from "../lib/busca.ts";
 import type { Sites } from "../lib/filtro.ts";
 import { comUmaErb } from "./util.ts";
 
@@ -19,8 +19,8 @@ test("o site encontrado vem antes dos vizinhos do mesmo local", () => {
   const sites: Sites = comUmaErb({
     lat: [0, 0, 1], lon: [0, 0, 1], op: [0, 1, 0], mask: [4, 4, 4], mun: [0, 0, 0], local: [7, 7, 8],
   });
-  assert.deepEqual(sitesDoLocal(sites, 1), [1, 0]);
-  assert.deepEqual(sitesDoLocal(sites, 2), [2]);
+  assert.deepEqual(pontosProximos(sites, 1), [1, 0]);
+  assert.deepEqual(pontosProximos(sites, 2), [2]);
 });
 
 const cidades = [
@@ -43,4 +43,20 @@ test("busca vazia, ambigua ou desconhecida explica o motivo", () => {
   assert.match(motivo("  "), /Digite/);
   assert.match(motivo("paulista"), /mais de um/);
   assert.match(motivo("Atlântida"), /não encontrado/);
+});
+
+test("pontos a poucos metros mostram juntos as suas ERBs, de qualquer operadora", () => {
+  // Porto Seguro: os dois primeiros ficam a cerca de 1 m (0,00001 grau de longitude), o terceiro a 30 m,
+  // o quarto do outro lado de uma fronteira de celula da grade
+  const lat = -16.47508;
+  const sites: Sites = comUmaErb({
+    lat: [lat, lat, lat, -16.47508, -16.47508],
+    lon: [-39.06689, -39.0669, -39.06662, -39.06689, -39.06683],
+    op: [1, 1, 1, 2, 1],
+    mask: [4, 4, 4, 4, 4], mun: [0, 0, 0, 0, 0], local: [0, 1, 2, 0, 4],
+  });
+  // 0 e 3 estao na mesma coordenada; 1 a ~1 m; 4 a ~6 m; 2 a ~30 m
+  assert.deepEqual(pontosProximos(sites, 1), [1, 0, 3, 4]);
+  assert.deepEqual(pontosProximos(sites, 0), [0, 1, 3, 4]);
+  assert.deepEqual(pontosProximos(sites, 2), [2]);
 });

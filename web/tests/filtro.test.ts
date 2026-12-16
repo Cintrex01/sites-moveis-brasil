@@ -43,10 +43,9 @@ test("modos de tecnologia", () => {
   assert.equal(contar(0, "somente"), 4);
 });
 
-test("sem filtros conta sites e locais fisicos", () => {
+test("sem filtros conta as ERBs", () => {
   const r = rodar();
   assert.equal(r.total, 4);
-  assert.equal(r.locais, 3);
   assert.equal(r.com5g, 2);
   assert.deepEqual(r.porOperadora, [2, 2]);
 });

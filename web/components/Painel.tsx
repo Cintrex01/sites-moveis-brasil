@@ -6,7 +6,7 @@ import { analisarLacunas, comparar, type ConsultaCobertura, type TipoLacuna } fr
 import {
   SINAIS, colunasDe, fracaoAgregada, fracaoDoMunicipio, type Medida, type Sinal,
 } from "../lib/cobertura.ts";
-import { sitesDoLocal } from "../lib/busca.ts";
+import { pontosProximos } from "../lib/busca.ts";
 import { raioProporcional } from "../lib/geo.ts";
 import { carregarDados, carregarEstacoes, type Dados } from "../lib/dados.ts";
 import type { Andamento } from "../lib/download.ts";
@@ -289,7 +289,7 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
     setFiltros({ ...FILTROS_INICIAIS, municipio: dados.municipios[dados.sites.mun[site]].codigo });
     setEscolhaNivel("pontos");
     setAba("mapa");
-    setSelecao(sitesDoLocal(dados.sites, site));
+    setSelecao(pontosProximos(dados.sites, site));
     setFoco({ site, estacao });
     if (window.matchMedia(TELA_ESTREITA).matches) setFiltrosAbertos(false);
     return true;
@@ -441,7 +441,6 @@ function Conteudo({ dados, aoDesenhar }: { dados: Dados; aoDesenhar: () => void 
         <dd><Numero valor={resultado.total} formatar={formatarInteiro} /></dd>
         <dt title="Estações rádio base licenciadas na Anatel">ERBs</dt>
       </div>
-      <div><dd><Numero valor={resultado.locais} formatar={formatarInteiro} /></dd><dt>locais físicos</dt></div>
       <div>
         <dd><Numero valor={resultado.municipiosComSite} formatar={formatarInteiro} /></dd>
         <dt>de {formatarInteiro(resultado.municipiosNoFiltro)} municípios</dt>

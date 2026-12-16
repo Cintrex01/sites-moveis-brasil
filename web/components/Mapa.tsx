@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { carregarMalhaMunicipios, type Dados, type Malha } from "../lib/dados.ts";
 import { deveEnquadrar, type Filtros, type Local } from "../lib/filtro.ts";
 import { centro } from "../lib/geo.ts";
+import { pontosProximos } from "../lib/busca.ts";
 import { escalaDosPontos, filtroDosPontos, ordemDosPontos } from "../lib/pontos.ts";
 import { corDaOperadora } from "../lib/visual.ts";
 import { useTema } from "./Tema.tsx";
@@ -87,7 +88,10 @@ function limites(features: Malha["features"]): maplibre.LngLatBounds | null {
 
 const fonte = (mapa: maplibre.Map, id: string) => mapa.getSource(id) as maplibre.GeoJSONSource;
 
-/** O site mais proximo do ponteiro e os que estao praticamente no mesmo lugar. */
+/**
+ * O ponto mais proximo do ponteiro, os que se sobrepõem a ele na tela e os que ficam a poucos metros dele
+ * (a mesma torre costuma ter coordenadas diferentes em alguns metros, e no zoom maximo viram pontos separados).
+ */
 function sitesProximos(mapa: maplibre.Map, dados: Dados, em: maplibre.Point): number[] {
   const f = FOLGA_DO_CLIQUE;
   const encontrados = mapa.queryRenderedFeatures([[em.x - f, em.y - f], [em.x + f, em.y + f]],
@@ -97,8 +101,11 @@ function sitesProximos(mapa: maplibre.Map, dados: Dados, em: maplibre.Point): nu
     .sort((a, b) => a.tela.dist(em) - b.tela.dist(em));
   if (candidatos.length === 0) return [];
   const alvo = candidatos[0].tela;
-  return candidatos.filter((c) => c.tela.dist(alvo) <= 4).map((c) => c.i)
-    .sort((a, b) => dados.sites.op[a] - dados.sites.op[b]);
+  const juntos = new Set([
+    ...candidatos.filter((c) => c.tela.dist(alvo) <= 4).map((c) => c.i),
+    ...pontosProximos(dados.sites, candidatos[0].i),
+  ]);
+  return [...juntos].sort((a, b) => dados.sites.op[a] - dados.sites.op[b] || a - b);
 }
 
 export default function Mapa(props: Props) {
