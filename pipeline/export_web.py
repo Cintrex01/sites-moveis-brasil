@@ -30,14 +30,17 @@ def _write(path, data):
                     encoding="utf-8")
 
 
-def _erb_detalhe(linha):
+def _erb_detalhe(linha, setores=None):
     """O que o Mosaico acrescenta a uma ERB. Chaves curtas e sem nulos: sao mais de 114 mil ERBs."""
     detalhe = {}
     if linha["no_mosaico"]:
         detalhe["mos"] = 1
     if linha["altura_max"] is not None:
         detalhe["alt"] = [round(linha["altura_min"], 1), round(linha["altura_max"], 1)]
-    if linha["azimutes"]:
+    if setores:
+        # [azimute, abertura do feixe, ["4G:2370", ...]] de cada setor
+        detalhe["set"] = setores
+    elif linha["azimutes"]:
         detalhe["az"] = linha["azimutes"]
     if linha["potencia_max_w"] is not None:
         detalhe["pot"] = round(linha["potencia_max_w"], 1)
@@ -155,7 +158,13 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local", "n", "ms")}
     columns["erbMask"] = []
     erb_mask = dict(con.execute("SELECT estacao, mascara FROM estacoes").fetchall())
-    erb_info = {r["estacao"]: _erb_detalhe(r) for r in rows(
+    setores_da_erb = {}
+    if (processed / "setores.parquet").exists():
+        for estacao, azimute, abertura, tecnologias in con.execute(
+                f"SELECT estacao, azimute, abertura, tecnologias FROM '{(processed / 'setores.parquet').as_posix()}' "
+                "ORDER BY estacao, azimute").fetchall():
+            setores_da_erb.setdefault(estacao, []).append([azimute, abertura, tecnologias])
+    erb_info = {r["estacao"]: _erb_detalhe(r, setores_da_erb.get(r["estacao"])) for r in rows(
         "SELECT estacao, no_mosaico, altura_min, altura_max, azimutes, potencia_max_w, compartilhamento, "
         "ran_declarado, parceira FROM erbs")}
     emissions = {}

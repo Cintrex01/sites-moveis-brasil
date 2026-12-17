@@ -81,8 +81,25 @@ function Antenas({ detalhe, destaque }: { detalhe: Detalhe; destaque?: string })
             ? erb.alt[0] === erb.alt[1] ? `${formatar(erb.alt[1])} m`
               : `${formatar(erb.alt[0])} a ${formatar(erb.alt[1])} m (varia entre os setores)`
             : "não informada"}</dd>
-          <dt>Azimute dos setores</dt>
-          <dd>{erb.az?.length ? `${erb.az.map((a) => `${a}°`).join(", ")}` : "não informado"}</dd>
+          <dt>Setores (direção da antena)</dt>
+          <dd>
+            {erb.set?.length ? (
+              <table className="emissoes">
+                <caption className="so-leitor">Setores da ERB {estacao}</caption>
+                <thead>
+                  <tr><th scope="col">Azimute</th><th scope="col">Abertura</th><th scope="col">Transmite</th></tr>
+                </thead>
+                <tbody>
+                  {erb.set.map(([az, ab, tecnologias]) => (
+                    <tr key={az}>
+                      <td>{az}°</td><td>{ab}°</td>
+                      <td>{tecnologias.map((t) => t.replace(":", " ") + " MHz").join(", ") || "não informado"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : erb.az?.length ? erb.az.map((a) => `${a}°`).join(", ") : "não informado"}
+          </dd>
           {erb.pot !== undefined && (<><dt>Potência máxima</dt><dd>{formatar(erb.pot)} W</dd></>)}
           <dt>Infraestrutura compartilhada</dt>
           <dd>{COMPARTILHAMENTO[erb.comp ?? ""] ?? "não informado"}</dd>
@@ -93,7 +110,8 @@ function Antenas({ detalhe, destaque }: { detalhe: Detalhe; destaque?: string })
       ))}
       <p className="ajuda">
         Dados do Mosaico da Anatel, declarados pelas operadoras. A altura é a da antena em relação ao
-        terreno.
+        terreno. O azimute é a direção para onde a antena aponta (0° é norte, 90° leste) e a abertura é a
+        largura do feixe: as cunhas do mapa mostram a direção e não o alcance do sinal.
       </p>
     </Secao>
   );

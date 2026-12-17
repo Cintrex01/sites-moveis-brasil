@@ -74,7 +74,10 @@ SELECT NumEstacao AS estacao,
        coalesce(median({_numero('AnguloMeiaPotenciaAntena')})
                 FILTER (WHERE {_numero('AnguloMeiaPotenciaAntena')} BETWEEN 10 AND 180), 65)::INTEGER AS abertura,
        max({_numero('AlturaAntena')}) FILTER (WHERE {_numero('AlturaAntena')} > 0
-                                              AND {_numero('AlturaAntena')} <= {ALTURA_MAXIMA_M}) AS altura
+                                              AND {_numero('AlturaAntena')} <= {ALTURA_MAXIMA_M}) AS altura,
+       -- tecnologia e frequencia que saem neste setor, no formato "4G:2370"
+       coalesce(list_sort(list(DISTINCT CASE upper(trim(Tecnologia)) WHEN 'GSM' THEN '2G' WHEN 'EDGE' THEN '2G' WHEN 'WCDMA' THEN '3G' WHEN 'WDCMA' THEN '3G' WHEN 'LTE' THEN '4G' WHEN 'NR' THEN '5G' END || ':' || round({_numero('FreqTxMHz')})::INTEGER)
+                FILTER (WHERE CASE upper(trim(Tecnologia)) WHEN 'GSM' THEN '2G' WHEN 'EDGE' THEN '2G' WHEN 'WCDMA' THEN '3G' WHEN 'WDCMA' THEN '3G' WHEN 'LTE' THEN '4G' WHEN 'NR' THEN '5G' END IS NOT NULL AND {_numero('FreqTxMHz')} IS NOT NULL)), []) AS tecnologias
 FROM mosaico_bruto
 WHERE trim(NumServico) = '010' AND {_numero('Azimute')} IS NOT NULL
 GROUP BY NumEstacao, round({_numero('Azimute')})::INTEGER % 360;
@@ -118,7 +121,7 @@ CREATE TABLE mosaico_erb (
     estacao VARCHAR, altura_min DOUBLE, altura_max DOUBLE, azimutes INTEGER[], potencia_max_w DOUBLE,
     ganho_max DOUBLE, compartilhamento VARCHAR, parceira VARCHAR, ran_declarado BOOLEAN,
     ultimo_licenciamento DATE);
-CREATE TABLE mosaico_setor (estacao VARCHAR, azimute INTEGER, abertura INTEGER, altura DOUBLE);
+CREATE TABLE mosaico_setor (estacao VARCHAR, azimute INTEGER, abertura INTEGER, altura DOUBLE, tecnologias VARCHAR[]);
 """
 
 

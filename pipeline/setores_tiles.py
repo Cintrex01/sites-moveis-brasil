@@ -14,7 +14,7 @@ from shapely.geometry import Polygon
 CAMADA = "setores"
 ZOOM = 14
 EXTENSAO = 4096
-COMPRIMENTO_M = 70
+COMPRIMENTO_M = 45
 PASSO_GRAUS = 15
 
 

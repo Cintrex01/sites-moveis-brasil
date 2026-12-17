@@ -33,7 +33,8 @@ export interface Dados {
 export interface DadosDaErb {
   mos?: 1; // a ERB consta no Mosaico
   alt?: [number, number]; // altura da antena em metros: menor e maior entre os setores
-  az?: number[]; // azimute de cada setor, em graus
+  az?: number[]; // azimute de cada setor, em graus (so quando nao ha o detalhe por setor)
+  set?: [number, number, string[]][]; // setores: azimute, abertura do feixe e "tecnologia:frequencia" que saem nele
   pot?: number; // maior potencia de transmissao, em watts
   comp?: string; // compartilhamento de infraestrutura fisica: "sim", "nao" ou "na"
   ran?: 1; // marcada como "Ran Sharing" no tipo de infraestrutura

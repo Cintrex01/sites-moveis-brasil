@@ -280,7 +280,7 @@ export default function Mapa(props: Props) {
           paint: {
             "fill-color": ["match", ["get", "op"], ...cores, paleta.outras] as unknown as
               maplibre.ExpressionSpecification,
-            "fill-opacity": 0.3,
+            "fill-opacity": 0.18,
             "fill-outline-color": paleta.mapa.bordaDoPonto,
           },
         }, "pontos");
