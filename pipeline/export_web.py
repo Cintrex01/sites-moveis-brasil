@@ -8,6 +8,7 @@ from pathlib import Path
 import duckdb
 
 import blocos
+import setores_tiles
 from cobertura import TECHNOLOGIES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,6 +48,37 @@ def _erb_detalhe(linha):
     if linha["parceira"]:
         detalhe["parceira"] = linha["parceira"]
     return detalhe
+
+
+def _exportar_setores(con, processed, out, sites, operator_index, municipalities, municipality_index, erb_mask):
+    """Cunhas de direcao (so na versao com o Mosaico). Devolve a versao do arquivo ou None."""
+    path = processed / "setores.parquet"
+    destino = out / "setores.pmtiles"
+    destino.unlink(missing_ok=True)
+    if not path.exists():
+        return None
+    site_da_erb = {}
+    for site in sites:
+        for estacao in site["estacoes"]:
+            site_da_erb[estacao] = site
+    itens = []
+    for estacao, azimute, abertura, altura in con.execute(
+            f"SELECT estacao, azimute, abertura, altura FROM '{path.as_posix()}' ORDER BY estacao, azimute").fetchall():
+        site = site_da_erb.get(estacao)
+        if site is None:
+            continue
+        municipio = municipalities[municipality_index[site["codigo_ibge"]]]
+        itens.append({
+            "lat": site["lat"], "lon": site["lon"], "azimute": azimute, "abertura": abertura,
+            "op": operator_index[site["operadora"]], "ms": 1 << erb_mask[estacao],
+            "mun": municipio["codigo"], "uf": municipio["uf"], "regiao": municipio["regiao"],
+            "rank": municipio["rank"], "rankUf": municipio["rankUf"],
+            "alt": altura if altura is not None else 0,
+        })
+    if not itens:
+        return None
+    setores_tiles.escrever(itens, destino)
+    return hashlib.sha1(destino.read_bytes()).hexdigest()[:12]
 
 
 def export_coverage(con, processed, out, city_codes):
@@ -181,6 +213,9 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     tiles = out / "sites.pmtiles"
     blocos.escrever(points, tiles)
 
+    versao_setores = _exportar_setores(con, processed, out, sites, operator_index, municipalities,
+                                       municipality_index, erb_mask)
+
     manifest_path = raw / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     # contagens do build, exibidas na aba "Sobre os dados"
@@ -190,6 +225,12 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         "operadoras": operators,
         "blocoDetalhes": BLOCO_DETALHES,
         # muda quando o conteudo muda, para o navegador nao misturar pedacos de versoes diferentes
+        "versaoDosSetores": versao_setores,
+        "alturaPorOperadora": rows("""
+            SELECT operadora, count(altura_max)::INTEGER AS erbs,
+                   round(median(altura_max), 1) AS mediana, round(quantile_cont(altura_max, 0.1), 1) AS p10,
+                   round(quantile_cont(altura_max, 0.9), 1) AS p90
+            FROM erbs WHERE altura_max IS NOT NULL GROUP BY operadora ORDER BY erbs DESC"""),
         "versaoDosPontos": hashlib.sha1(tiles.read_bytes()).hexdigest()[:12],
         "totalSites": len(sites),
         "totalErbs": len(columns["erbMask"]),

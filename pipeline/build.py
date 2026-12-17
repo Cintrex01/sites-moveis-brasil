@@ -385,6 +385,8 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01, usar_mosaico=
     con.execute(EMISSOES_SQL)
     con.execute(ESTACAO_MASCARA_SQL)
     con.execute(ERBS_SQL)
+    con.execute("CREATE TABLE setores AS SELECT s.* FROM mosaico_setor s "
+                "WHERE s.estacao IN (SELECT estacao FROM estacoes)")
     _check_municipality(con, raw / "malha_conferencia.geojson")
 
     report = _quality_report(con, mosaico_linhas)
@@ -396,7 +398,8 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01, usar_mosaico=
     # grava em arquivo temporario para nao deixar saida pela metade
     for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge"),
                          ("emissoes", "site_id, geracao, tx_mhz, rx_mhz, largura_mhz"),
-                         ("estacao_mascara", "site_id, estacao"), ("erbs", "site_id, estacao")):
+                         ("estacao_mascara", "site_id, estacao"), ("erbs", "site_id, estacao"),
+                         ("setores", "estacao, azimute")):
         partial = out / f"{table}.parquet.part"
         target = partial.as_posix().replace("'", "''")
         con.execute(f"COPY (SELECT * FROM {table} ORDER BY {order}) TO '{target}' "

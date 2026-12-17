@@ -255,6 +255,32 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
         </dl>
       </section>
 
+      {meta.alturaPorOperadora && meta.alturaPorOperadora.length > 0 && (
+        <section>
+          <h2>Altura das antenas</h2>
+          <p>
+            Maior altura de antena de cada ERB, em relação ao terreno, segundo o Mosaico da Anatel. A cunha
+            colorida que aparece no mapa a partir do zoom 14 mostra a direção (azimute) e a abertura do feixe de
+            cada antena; o comprimento é fixo e <strong>não representa alcance de sinal</strong>.
+          </p>
+          <table>
+            <caption className="so-leitor">Altura das antenas por operadora</caption>
+            <thead>
+              <tr><th scope="col">Operadora</th><th scope="col">ERBs</th><th scope="col">Mediana (m)</th>
+                <th scope="col">10% mais baixas até (m)</th><th scope="col">10% mais altas a partir de (m)</th></tr>
+            </thead>
+            <tbody>
+              {meta.alturaPorOperadora.map((o) => (
+                <tr key={o.operadora}>
+                  <th scope="row">{o.operadora}</th><td>{n(o.erbs)}</td><td>{String(o.mediana).replace(".", ",")}</td>
+                  <td>{String(o.p10).replace(".", ",")}</td><td>{String(o.p90).replace(".", ",")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <section>
         <h2>Limitações</h2>
         <ul>

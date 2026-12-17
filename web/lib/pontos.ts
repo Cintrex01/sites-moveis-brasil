@@ -17,6 +17,9 @@ export function conjuntosAceitos(f: Filtros, conjuntos: number[]): number[] {
   return conjuntos.filter((c) => aceitas.some((m) => c & (1 << m)));
 }
 
+/** "ms" de um setor (uma so ERB): um bit por mascara possivel. Serve ao filtro das cunhas de direcao. */
+export const TODAS_AS_MASCARAS: number[] = Array.from({ length: 32 }, (_, m) => 2 ** m);
+
 /** Mesmo criterio de agregar(): local, operadora e tecnologia de cada ERB. */
 export function filtroDosPontos(f: Filtros, conjuntos: number[]): Expressao {
   const condicoes: Expressao[] = [];

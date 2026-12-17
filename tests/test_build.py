@@ -161,7 +161,7 @@ def test_validation_blocks_output(tmp_path):
 MOSAICO_COLUNAS = [
     "NomeEntidade", "NumServico", "NumEstacao", "EnderecoEstacao", "CodMunicipio", "Tecnologia",
     "tipoTecnologia", "FreqTxMHz", "FreqRxMHz", "DesignacaoEmissao", "Azimute", "ClassInfraFisica",
-    "CompartilhamentoInfraFisica", "AlturaAntena", "PotenciaTransmissorWatts", "GanhoAntena",
+    "CompartilhamentoInfraFisica", "AlturaAntena", "PotenciaTransmissorWatts", "GanhoAntena", "AnguloMeiaPotenciaAntena",
     "Latitude", "Longitude", "DataLicenciamento", "DataPrimeiroLicenciamento", "NomeEntidadeAssociado",
 ]
 
@@ -172,7 +172,7 @@ def mosaico_line(station, entity="VIVO", assoc="", alt="30", az="0", comp="sim",
             "CodMunicipio": "3550308", "Tecnologia": tech, "tipoTecnologia": "", "FreqTxMHz": tx,
             "FreqRxMHz": "1735", "DesignacaoEmissao": "10M0G7W", "Azimute": az, "ClassInfraFisica": infra,
             "CompartilhamentoInfraFisica": comp, "AlturaAntena": alt, "PotenciaTransmissorWatts": "40",
-            "GanhoAntena": "17", "Latitude": lat, "Longitude": lon, "DataLicenciamento": "2026-12-01",
+            "GanhoAntena": "17", "AnguloMeiaPotenciaAntena": "65", "Latitude": lat, "Longitude": lon, "DataLicenciamento": "2026-12-01",
             "DataPrimeiroLicenciamento": "2020-01-01", "NomeEntidadeAssociado": assoc}
 
 
@@ -215,6 +215,11 @@ def test_mosaico_adds_height_sharing_and_new_erbs(tmp_path):
     # a ERB nova vira ponto, com 5G e faixa de 3500 MHz
     assert con.execute("SELECT mascara FROM estacoes WHERE estacao = '9'").fetchone()[0] == 8
     assert report["sites"] == 3
+    # um setor por ERB e azimute, com a altura maxima do setor
+    setores = duckdb.connect().execute(
+        f"SELECT estacao, azimute, abertura, altura FROM '{(tmp_path / 'out' / 'setores.parquet').as_posix()}' "
+        "WHERE estacao = '1' ORDER BY azimute").fetchall()
+    assert setores == [("1", 30, 65, 25.0), ("1", 150, 65, 40.0), ("1", 270, 65, None)]
 
 
 def test_build_without_mosaico_folder_still_works(tmp_path):

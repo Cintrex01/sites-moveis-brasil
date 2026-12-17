@@ -65,6 +65,21 @@ FROM linha
 GROUP BY estacao;
 """
 
+# um setor por ERB e azimute: abertura do feixe e altura. Alimenta as cunhas de direcao do mapa.
+# A abertura fora de 10 a 180 graus e erro de cadastro e vira 65, a mediana do arquivo.
+SETORES_SQL = f"""
+CREATE TABLE mosaico_setor AS
+SELECT NumEstacao AS estacao,
+       round({_numero('Azimute')})::INTEGER % 360 AS azimute,
+       coalesce(median({_numero('AnguloMeiaPotenciaAntena')})
+                FILTER (WHERE {_numero('AnguloMeiaPotenciaAntena')} BETWEEN 10 AND 180), 65)::INTEGER AS abertura,
+       max({_numero('AlturaAntena')}) FILTER (WHERE {_numero('AlturaAntena')} > 0
+                                              AND {_numero('AlturaAntena')} <= {ALTURA_MAXIMA_M}) AS altura
+FROM mosaico_bruto
+WHERE trim(NumServico) = '010' AND {_numero('Azimute')} IS NOT NULL
+GROUP BY NumEstacao, round({_numero('Azimute')})::INTEGER % 360;
+"""
+
 # ERBs que o Mosaico traz e o arquivo aberto ainda nao (o Mosaico e atualizado todo dia; o arquivo aberto
 # fica semanas atras). As linhas ganham os nomes de coluna do arquivo aberto para entrar na mesma cadeia.
 # A faixa sai da frequencia de transmissao: as faixas do SMP nao se sobrepoem.
@@ -103,6 +118,7 @@ CREATE TABLE mosaico_erb (
     estacao VARCHAR, altura_min DOUBLE, altura_max DOUBLE, azimutes INTEGER[], potencia_max_w DOUBLE,
     ganho_max DOUBLE, compartilhamento VARCHAR, parceira VARCHAR, ran_declarado BOOLEAN,
     ultimo_licenciamento DATE);
+CREATE TABLE mosaico_setor (estacao VARCHAR, azimute INTEGER, abertura INTEGER, altura DOUBLE);
 """
 
 
@@ -119,6 +135,7 @@ def carregar(con, pasta):
         f"CREATE VIEW mosaico_bruto AS SELECT * FROM read_csv([{lista}], delim='|', quote='\"', "
         "escape='\"', header=true, all_varchar=true, union_by_name=true, sample_size=-1)")
     con.execute(MOSAICO_SQL)
+    con.execute(SETORES_SQL)
     con.execute(NOVAS_SQL)
     # a base de ERBs e o arquivo aberto mais as ERBs que so o Mosaico traz
     con.execute("CREATE VIEW bruto AS SELECT * FROM bruto_aberto UNION ALL BY NAME SELECT * FROM mosaico_novas")

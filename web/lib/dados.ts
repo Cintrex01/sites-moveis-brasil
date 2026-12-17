@@ -11,6 +11,8 @@ export interface Meta {
   totalSites: number; // pontos (operadora + local)
   totalErbs: number;
   temMosaico?: boolean; // a base inclui o Mosaico (altura, azimute, ERBs mais novas)
+  versaoDosSetores?: string | null; // de setores.pmtiles; ausente sem o Mosaico
+  alturaPorOperadora?: { operadora: string; erbs: number; mediana: number; p10: number; p90: number }[];
   ultimoLicenciamento?: string; // licenciamento mais recente da base, AAAA-MM-DD
   atualizacaoAnatel: string | null;
   anoPopulacao: number;

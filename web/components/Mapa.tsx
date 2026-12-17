@@ -9,7 +9,7 @@ import { deveEnquadrar, type Filtros, type Local } from "../lib/filtro.ts";
 import { centro } from "../lib/geo.ts";
 import { pontosProximos } from "../lib/busca.ts";
 import { resumoDasOperadoras } from "../lib/dica.ts";
-import { escalaDosPontos, filtroDosPontos, ordemDosPontos } from "../lib/pontos.ts";
+import { escalaDosPontos, filtroDosPontos, ordemDosPontos, TODAS_AS_MASCARAS } from "../lib/pontos.ts";
 import { corDaOperadora } from "../lib/visual.ts";
 import { useTema } from "./Tema.tsx";
 import { TELA_ESTREITA } from "./useTelaEstreita.ts";
@@ -264,6 +264,28 @@ export default function Mapa(props: Props) {
         },
       });
 
+      // cunhas de direcao das antenas (azimute e abertura), so com o Mosaico e so no zoom alto
+      if (dados.meta.versaoDosSetores) {
+        mapa.addSource("setores", {
+          type: "vector",
+          url: `pmtiles://${window.location.origin}/data/setores.pmtiles?v=${dados.meta.versaoDosSetores}`,
+        });
+        mapa.addLayer({
+          id: "setores",
+          type: "fill",
+          source: "setores",
+          "source-layer": "setores",
+          minzoom: 14,
+          layout: { visibility: "none" },
+          paint: {
+            "fill-color": ["match", ["get", "op"], ...cores, paleta.outras] as unknown as
+              maplibre.ExpressionSpecification,
+            "fill-opacity": 0.3,
+            "fill-outline-color": paleta.mapa.bordaDoPonto,
+          },
+        }, "pontos");
+      }
+
       mapa.addSource("marcador", { type: "geojson", data: VAZIO });
       mapa.addLayer({
         id: "marcador",
@@ -383,6 +405,11 @@ export default function Mapa(props: Props) {
     mapa.setLayoutProperty("pontos", "visibility", nivel === "pontos" ? "visible" : "none");
     if (surgindo) requestAnimationFrame(() => mapaRef.current?.setPaintProperty("pontos", "circle-opacity", 1));
     mapa.setLayoutProperty("marcador", "visibility", nivel === "pontos" ? "visible" : "none");
+    if (mapa.getLayer("setores")) {
+      mapa.setLayoutProperty("setores", "visibility", nivel === "pontos" ? "visible" : "none");
+      // cada setor tem o "ms" de uma so ERB: todas as combinacoes possiveis entram na lista
+      mapa.setFilter("setores", filtroDosPontos(filtros, TODAS_AS_MASCARAS) as maplibre.FilterSpecification);
+    }
     if (nivel !== "pontos") return;
     const escala = escalaDosPontos(filtros, dados.meta.operadoras.length, dados.sites.conjuntos);
     // raio cresce com o zoom; a escala abre os aneis dos pontos no mesmo local

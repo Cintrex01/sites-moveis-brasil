@@ -52,3 +52,12 @@ O filtro do mapa usa o indício (declarado **ou** licenciado em conjunto). Os tr
 Os dois exportam para `web/public/data`, então rode a exportação da versão que vai ser publicada logo antes de
 `vercel build --prod` e `vercel deploy --prebuilt --prod` daquele projeto. A cobertura é a mesma nas duas.
 Cada mapa diz em "Sobre os dados" qual base usa e até que data vão os licenciamentos.
+
+## Cunhas de direção e o teste do raio de cobertura
+
+- `pipeline/setores_tiles.py` gera `setores.pmtiles`: uma cunha por ERB e azimute (abertura do feixe, comprimento fixo de 70 m),
+  visível no zoom 14 ou mais. Mostra a direção da antena, **não o alcance**.
+- Um raio teórico (COST-231/Hata com altura, ganho, potência e frequência) foi comparado com a cobertura 4G oficial
+  da Anatel (16.661 pares município–operadora, 09/2026): correlação 0,26 e superestimativa média de 57 pontos
+  percentuais. Não foi publicado. Falta relevo, o ângulo de elevação parece não preenchido e a potência provavelmente
+  é do transmissor inteiro.
