@@ -116,7 +116,12 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           partir de dados públicos da Anatel e do IBGE. Não é um serviço oficial desses órgãos.
         </p>
         <ul>
-          <li>ERBs: arquivo da Anatel de <strong>{atualizacao}</strong>.</li>
+          <li>ERBs: arquivo da Anatel de <strong>{atualizacao}</strong>
+            {meta.ultimoLicenciamento && <>, com licenciamentos até <strong>{
+              meta.ultimoLicenciamento.split("-").reverse().join("/")}</strong></>}.</li>
+          <li>Base de ERBs: <strong>{meta.temMosaico
+            ? "arquivo aberto mais o Mosaico da Anatel (altura, azimute e ERBs mais recentes)"
+            : "somente o arquivo aberto da Anatel, sem altura nem azimute"}</strong>.</li>
           <li>Cobertura: trimestre <strong>{periodo}</strong>.</li>
           <li>População: estimativa do IBGE de <strong>{meta.anoPopulacao}</strong>.</li>
         </ul>
@@ -259,8 +264,12 @@ export default function VistaSobre({ dados }: { dados: Dados }) {
           <li>Cada ERB é mostrada com a coordenada que a operadora declarou, e ERBs da mesma torre costumam
             diferir em alguns metros. Ao clicar ou buscar, o painel junta as ERBs de pontos a até 10 m um do
             outro, de qualquer operadora.</li>
-          <li>A base marca “Ran Sharing” no tipo de infraestrutura só de parte das ERBs, e a maioria das
-            operadoras não preenche esse campo. O compartilhamento de rede real é provavelmente maior.</li>
+          <li>O indício de RAN sharing soma duas marcas da Anatel: “Ran Sharing” no tipo de infraestrutura
+            e licenciamento em conjunto com outra operadora de celular. A segunda é uma leitura nossa do
+            campo “Fistel associado” e não foi confirmada pela Anatel. O compartilhamento de rede real é
+            provavelmente maior, e “infraestrutura compartilhada” (torre) é outra coisa.</li>
+          <li>Altura, azimute e potência vêm do Mosaico da Anatel, declarados pelas operadoras e sem
+            validação de campo. A altura é a da antena em relação ao terreno, não a altura total da torre.</li>
           <li>As datas de licenciamento não indicam quando o 5G foi ativado.</li>
           <li>A cobertura é uma estimativa, não uma medição em campo, e tem data diferente da base de ERBs.</li>
           <li>O arquivo de cobertura não traz todas as operadoras das ERBs e inclui outros nomes, como LIGUE e

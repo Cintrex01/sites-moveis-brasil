@@ -30,6 +30,12 @@ CONSULTAS = {
                {_lista('estacoes')}, coord_divergente, municipio_divergente, metros_fora_municipio,
                fora_do_municipio
         FROM '{{origem}}' ORDER BY uf, codigo_ibge, operadora, lat, lon, site_id""",
+    # altura, azimutes e compartilhamento vem do Mosaico (docs/MOSAICO.md); ficam vazios nas ERBs que ele nao traz
+    "erbs": f"""
+        SELECT estacao, site_id, operadora, no_mosaico, altura_min, altura_max, {_lista('azimutes')},
+               potencia_max_w, ganho_max, compartilhamento, parceira, ran_declarado,
+               ran_licenciada_em_conjunto, ran_indicio, ultimo_licenciamento_mosaico
+        FROM '{{origem}}' ORDER BY site_id, estacao""",
     "emissoes": """
         SELECT site_id, geracao, tx_mhz, rx_mhz, largura_mhz
         FROM '{origem}' ORDER BY site_id, geracao, tx_mhz, rx_mhz, largura_mhz""",

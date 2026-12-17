@@ -7,7 +7,7 @@ export const GERACOES = [
   { nome: "5G", bit: 8 },
 ] as const;
 
-/** Bit extra da mascara de cada ERB: o cadastro da Anatel a marca como "Ran Sharing". */
+/** Bit extra da mascara de cada ERB: marcada como "Ran Sharing" ou licenciada em conjunto com outra operadora. */
 export const BIT_RAN_SHARING = 16;
 
 export type ModoTecnologia = "contem" | "somente" | "sem";
@@ -21,7 +21,7 @@ export interface Filtros {
   topEscopo: "brasil" | "uf";
   geracoes: number; // mascara de bits; 0 = qualquer tecnologia
   modo: ModoTecnologia;
-  ranSharing: boolean; // so ERBs marcadas como Ran Sharing no cadastro
+  ranSharing: boolean; // so ERBs com indicio de RAN sharing (declarado ou licenciado em conjunto)
 }
 
 export const FILTROS_INICIAIS: Filtros = {

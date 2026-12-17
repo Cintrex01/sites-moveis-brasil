@@ -60,6 +60,45 @@ function CartaoDaTecnologia({ tecnologia }: { tecnologia: Tecnologia }) {
   );
 }
 
+const formatar = (n: number) => String(n).replace(".", ",");
+
+const COMPARTILHAMENTO: Record<string, string> = { sim: "sim", nao: "não", na: "não se aplica" };
+
+/** Altura, azimute e compartilhamento de cada ERB do ponto, vindos do Mosaico da Anatel. */
+function Antenas({ detalhe, destaque }: { detalhe: Detalhe; destaque?: string }) {
+  const itens = detalhe.estacoes.map((e, i) => ({ estacao: e, erb: detalhe.erbs?.[i] ?? {} }));
+  if (!itens.some((x) => x.erb.mos)) return null;
+  const alturas = itens.flatMap((x) => x.erb.alt ?? []);
+  const resumo = alturas.length
+    ? `${formatar(Math.min(...alturas))} a ${formatar(Math.max(...alturas))} m` : "altura não informada";
+  return (
+    <Secao titulo="Antenas" resumo={resumo}>
+      {itens.map(({ estacao, erb }) => (
+        <dl key={estacao}>
+          <dt>ERB</dt><dd>{estacao === destaque ? <mark>{estacao}</mark> : estacao}</dd>
+          <dt>Altura da antena</dt>
+          <dd>{erb.alt
+            ? erb.alt[0] === erb.alt[1] ? `${formatar(erb.alt[1])} m`
+              : `${formatar(erb.alt[0])} a ${formatar(erb.alt[1])} m (varia entre os setores)`
+            : "não informada"}</dd>
+          <dt>Azimute dos setores</dt>
+          <dd>{erb.az?.length ? `${erb.az.map((a) => `${a}°`).join(", ")}` : "não informado"}</dd>
+          {erb.pot !== undefined && (<><dt>Potência máxima</dt><dd>{formatar(erb.pot)} W</dd></>)}
+          <dt>Infraestrutura compartilhada</dt>
+          <dd>{COMPARTILHAMENTO[erb.comp ?? ""] ?? "não informado"}</dd>
+          <dt>RAN sharing</dt>
+          <dd>{erb.ran ? "declarado no tipo de infraestrutura"
+            : erb.parceira ? `licenciada em conjunto com ${erb.parceira}` : "sem indício"}</dd>
+        </dl>
+      ))}
+      <p className="ajuda">
+        Dados do Mosaico da Anatel, declarados pelas operadoras. A altura é a da antena em relação ao
+        terreno.
+      </p>
+    </Secao>
+  );
+}
+
 function Atalhos({ coordenada, maps, estacao }: { coordenada: string; maps: string; estacao?: string }) {
   const [confirmacao, setConfirmacao] = useState("");
   useEffect(() => {
@@ -150,6 +189,8 @@ function Site({ dados, indice, detalhe, destaque }: {
       {detalhe && porTecnologia(geracoes, detalhe.faixas, detalhe.emissoes).map((t) => (
         <CartaoDaTecnologia key={t.geracao} tecnologia={t} />
       ))}
+
+      {detalhe && <Antenas detalhe={detalhe} destaque={destaque} />}
 
       {detalhe && (
         <Secao titulo="Licenciamento" resumo={`${data(detalhe.primeiro)} a ${data(detalhe.ultimo)}`}>

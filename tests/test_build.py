@@ -156,3 +156,68 @@ def test_validation_blocks_output(tmp_path):
     with pytest.raises(ValueError, match="validacao falhou"):
         build(tmp_path, tmp_path / "out", min_stations=10)
     assert not (tmp_path / "out" / "sites.parquet").exists()
+
+
+MOSAICO_COLUNAS = [
+    "NomeEntidade", "NumServico", "NumEstacao", "EnderecoEstacao", "CodMunicipio", "Tecnologia",
+    "tipoTecnologia", "FreqTxMHz", "FreqRxMHz", "DesignacaoEmissao", "Azimute", "ClassInfraFisica",
+    "CompartilhamentoInfraFisica", "AlturaAntena", "PotenciaTransmissorWatts", "GanhoAntena",
+    "Latitude", "Longitude", "DataLicenciamento", "DataPrimeiroLicenciamento", "NomeEntidadeAssociado",
+]
+
+
+def mosaico_line(station, entity="VIVO", assoc="", alt="30", az="0", comp="sim", infra="Greenfield",
+                 tech="LTE", tx="1830", lat="-23.5", lon="-46.6", service="010"):
+    return {"NomeEntidade": entity, "NumServico": service, "NumEstacao": station, "EnderecoEstacao": "RUA B",
+            "CodMunicipio": "3550308", "Tecnologia": tech, "tipoTecnologia": "", "FreqTxMHz": tx,
+            "FreqRxMHz": "1735", "DesignacaoEmissao": "10M0G7W", "Azimute": az, "ClassInfraFisica": infra,
+            "CompartilhamentoInfraFisica": comp, "AlturaAntena": alt, "PotenciaTransmissorWatts": "40",
+            "GanhoAntena": "17", "Latitude": lat, "Longitude": lon, "DataLicenciamento": "2026-12-01",
+            "DataPrimeiroLicenciamento": "2020-01-01", "NomeEntidadeAssociado": assoc}
+
+
+def write_mosaico(path, lines):
+    pasta = path / "mosaico"
+    pasta.mkdir()
+    with (pasta / "SP.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=MOSAICO_COLUNAS, delimiter="|", quoting=csv.QUOTE_ALL)
+        writer.writeheader()
+        writer.writerows(lines)
+
+
+def test_mosaico_adds_height_sharing_and_new_erbs(tmp_path):
+    write_raw(tmp_path, [
+        line("1", ibge="3550308"),
+        line("3", operator="TIM", ibge="3550308"),
+    ])
+    write_mosaico(tmp_path, [
+        mosaico_line("1", alt="25", az="30"),
+        mosaico_line("1", alt="40", az="150"),
+        mosaico_line("1", alt="0", az="270"),                       # altura zero e erro de cadastro
+        mosaico_line("3", entity="TIM S.A.", assoc="TELEFONICA BRASIL S.A.", tech="LTE"),
+        # ERB que so o Mosaico traz, e uma que nao e do SMP
+        mosaico_line("9", entity="CLARO S.A.", tech="NR", tx="3550", lat="-23.51", lon="-46.61"),
+        mosaico_line("8", service="019"),
+    ])
+    report = build(tmp_path, tmp_path / "out", min_stations=1)
+    con = duckdb.connect()
+    for table in ("erbs", "estacoes"):
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{(tmp_path / 'out' / f'{table}.parquet').as_posix()}'")
+    assert report["estacoes"] == 3 and report["erbs_so_no_mosaico"] == 1
+    assert con.execute(
+        "SELECT altura_min, altura_max, azimutes, compartilhamento, ran_indicio FROM erbs WHERE estacao = '1'"
+    ).fetchone() == (25.0, 40.0, [30, 150, 270], "sim", False)
+    # a ERB 3 foi licenciada em conjunto com a Vivo: indicio de RAN sharing (bit 16) sem a marca declarada
+    assert con.execute(
+        "SELECT parceira, ran_declarado, ran_licenciada_em_conjunto FROM erbs WHERE estacao = '3'"
+    ).fetchone() == ("VIVO", False, True)
+    assert con.execute("SELECT mascara FROM estacoes WHERE estacao = '3'").fetchone()[0] == 4 + 16
+    # a ERB nova vira ponto, com 5G e faixa de 3500 MHz
+    assert con.execute("SELECT mascara FROM estacoes WHERE estacao = '9'").fetchone()[0] == 8
+    assert report["sites"] == 3
+
+
+def test_build_without_mosaico_folder_still_works(tmp_path):
+    write_raw(tmp_path, [line("1", ibge="3550308")])
+    report = build(tmp_path, tmp_path / "out", min_stations=1)
+    assert report["estacoes"] == 1 and "mosaico_linhas" not in report

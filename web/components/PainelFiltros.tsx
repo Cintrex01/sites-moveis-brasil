@@ -195,11 +195,12 @@ export default function PainelFiltros({
         <label className="opcao">
           <input type="checkbox" checked={filtros.ranSharing}
             onChange={(e) => aoMudar({ ranSharing: e.target.checked })} />
-          <span>Só ERBs marcadas como RAN sharing</span>
+          <span>Só ERBs com indício de RAN sharing</span>
         </label>
         <p className="ajuda">
-          Usa o tipo de infraestrutura do cadastro da Anatel. Só parte das ERBs tem essa informação e só
-          Vivo, Claro e TIM usam a marca, então o filtro mostra um mínimo, não todo o compartilhamento.
+          Vale para ERBs marcadas como “Ran Sharing” no tipo de infraestrutura ou licenciadas em conjunto
+          com outra operadora de celular, segundo o Mosaico da Anatel. Nem todo acordo aparece nesses
+          campos, então o filtro mostra um mínimo, não todo o compartilhamento.
         </p>
       </Bloco>
 

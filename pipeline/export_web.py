@@ -13,6 +13,7 @@ from cobertura import TECHNOLOGIES
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
+PROCESSED_ABERTA = ROOT / "data" / "processed_aberta"
 WEB = ROOT / "web" / "public" / "data"
 
 # a posicao do site nas listas e a mesma em sites.json e nos arquivos de detalhe
@@ -26,6 +27,26 @@ def _write(path, data):
     # allow_nan=False: NaN nao existe em JSON e o navegador recusaria o arquivo inteiro
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
                     encoding="utf-8")
+
+
+def _erb_detalhe(linha):
+    """O que o Mosaico acrescenta a uma ERB. Chaves curtas e sem nulos: sao mais de 114 mil ERBs."""
+    detalhe = {}
+    if linha["no_mosaico"]:
+        detalhe["mos"] = 1
+    if linha["altura_max"] is not None:
+        detalhe["alt"] = [round(linha["altura_min"], 1), round(linha["altura_max"], 1)]
+    if linha["azimutes"]:
+        detalhe["az"] = linha["azimutes"]
+    if linha["potencia_max_w"] is not None:
+        detalhe["pot"] = round(linha["potencia_max_w"], 1)
+    if linha["compartilhamento"]:
+        detalhe["comp"] = linha["compartilhamento"]
+    if linha["ran_declarado"]:
+        detalhe["ran"] = 1
+    if linha["parceira"]:
+        detalhe["parceira"] = linha["parceira"]
+    return detalhe
 
 
 def export_coverage(con, processed, out, city_codes):
@@ -82,7 +103,7 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         names = [d[0] for d in cursor.description]
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
-    for table in ("sites", "municipios", "emissoes", "estacoes"):
+    for table in ("sites", "municipios", "emissoes", "estacoes", "erbs"):
         path = (processed / f"{table}.parquet").as_posix().replace("'", "''")
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
 
@@ -102,6 +123,9 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
     columns = {k: [] for k in ("lat", "lon", "op", "mask", "mun", "local", "n", "ms")}
     columns["erbMask"] = []
     erb_mask = dict(con.execute("SELECT estacao, mascara FROM estacoes").fetchall())
+    erb_info = {r["estacao"]: _erb_detalhe(r) for r in rows(
+        "SELECT estacao, no_mosaico, altura_min, altura_max, azimutes, potencia_max_w, compartilhamento, "
+        "ran_declarado, parceira FROM erbs")}
     emissions = {}
     for site_id, *emission in con.execute(
             "SELECT site_id, geracao, tx_mhz, rx_mhz, largura_mhz FROM emissoes "
@@ -130,6 +154,8 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         })
         details.append({
             "estacoes": site["estacoes"],
+            # na ordem de "estacoes": altura, azimutes, compartilhamento e RAN sharing de cada ERB
+            "erbs": [erb_info[e] for e in site["estacoes"]],
             "faixas": site["geracao_faixa"],
             "emissoes": emissions.get(site["site_id"], []),
             "tipos5g": site["tipos_5g"],
@@ -141,7 +167,9 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
             "foraMunicipio": site["metros_fora_municipio"] if site["fora_do_municipio"] else 0,
         })
 
-    export_coverage(con, processed, out, [m["codigo"] for m in municipalities])
+    # a cobertura e igual nas duas versoes e fica so em data/processed
+    cobertura = processed if (processed / "cobertura.parquet").exists() else PROCESSED
+    export_coverage(con, cobertura, out, [m["codigo"] for m in municipalities])
     export_detailed_mesh(raw, out, {m["codigo"]: m["uf"] for m in municipalities})
     _write(out / "sites.json", columns)
     # estacoes de cada site, baixadas so quando alguem busca por numero
@@ -165,6 +193,9 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
         "versaoDosPontos": hashlib.sha1(tiles.read_bytes()).hexdigest()[:12],
         "totalSites": len(sites),
         "totalErbs": len(columns["erbMask"]),
+        "temMosaico": quality.get("mosaico_linhas", 0) > 0,
+        # data do licenciamento mais recente na base: mostra a defasagem real, diferente do carimbo do arquivo
+        "ultimoLicenciamento": str(rows("SELECT max(ultimo_licenciamento) AS d FROM sites")[0]["d"] or ""),
         "atualizacaoAnatel": manifest.get("anatel", {}).get("Last-Modified"),
         "anoPopulacao": rows("SELECT max(ano_populacao) AS ano FROM municipios")[0]["ano"],
     }
@@ -176,4 +207,8 @@ def export(processed=PROCESSED, raw=RAW, out=WEB):
 
 
 if __name__ == "__main__":
-    print(json.dumps(export(), indent=2, ensure_ascii=False))
+    import sys
+
+    # --sem-mosaico: exporta a versao so com o arquivo aberto (gerada por build.py --sem-mosaico)
+    origem = PROCESSED_ABERTA if "--sem-mosaico" in sys.argv else PROCESSED
+    print(json.dumps(export(processed=origem), indent=2, ensure_ascii=False))

@@ -10,6 +10,8 @@ export interface Meta {
   versaoDosPontos: string; // de sites.pmtiles
   totalSites: number; // pontos (operadora + local)
   totalErbs: number;
+  temMosaico?: boolean; // a base inclui o Mosaico (altura, azimute, ERBs mais novas)
+  ultimoLicenciamento?: string; // licenciamento mais recente da base, AAAA-MM-DD
   atualizacaoAnatel: string | null;
   anoPopulacao: number;
   qualidade: Record<string, number>; // contagens de data/processed/qualidade.json
@@ -25,8 +27,20 @@ export interface Dados {
   cobertura: Cobertura;
 }
 
+/** O que o Mosaico da Anatel acrescenta a uma ERB; os campos faltam quando ele nao os traz. */
+export interface DadosDaErb {
+  mos?: 1; // a ERB consta no Mosaico
+  alt?: [number, number]; // altura da antena em metros: menor e maior entre os setores
+  az?: number[]; // azimute de cada setor, em graus
+  pot?: number; // maior potencia de transmissao, em watts
+  comp?: string; // compartilhamento de infraestrutura fisica: "sim", "nao" ou "na"
+  ran?: 1; // marcada como "Ran Sharing" no tipo de infraestrutura
+  parceira?: string; // outra operadora com quem foi licenciada em conjunto
+}
+
 export interface Detalhe {
   estacoes: string[];
+  erbs: DadosDaErb[]; // na ordem de estacoes
   faixas: string[]; // "4G:700"
   emissoes: Emissao[];
   tipos5g: string[];

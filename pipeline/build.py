@@ -8,15 +8,18 @@ from pathlib import Path
 
 import duckdb
 
+import mosaico
 from geo import distances, load_polygons
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "processed"
+OUT_ABERTA = ROOT / "data" / "processed_aberta"
 
 # bit de cada geracao em geracoes_mask: permite os filtros "contem", "apenas" e "exata"
 BITS = {"2G": 1, "3G": 2, "4G": 4, "5G": 8}
-# bit extra da mascara de cada ERB: alguma linha dela traz "Ran Sharing" no tipo de infraestrutura
+# bit extra da mascara de cada ERB: indicio de RAN sharing. Vale quando alguma linha dela traz "Ran Sharing"
+# no tipo de infraestrutura, ou quando o Mosaico a mostra licenciada junto com outra operadora de celular
 BIT_RAN_SHARING = 16
 
 # coordenada fora desta caixa (Brasil e ilhas oceanicas) e descartada
@@ -198,12 +201,32 @@ ESTACAO_MASCARA_SQL = f"""
 CREATE TABLE estacao_mascara AS
 SELECT e.estacao, s.site_id,
        ({" + ".join(f"max(CASE WHEN l.geracao = '{g}' THEN {bit} ELSE 0 END)" for g, bit in BITS.items())}
-       + max(CASE WHEN l.infra = 'Ran Sharing' THEN {BIT_RAN_SHARING} ELSE 0 END)
+       + max(CASE WHEN l.infra = 'Ran Sharing' OR mo.parceira IS NOT NULL OR coalesce(mo.ran_declarado, false)
+                  THEN {BIT_RAN_SHARING} ELSE 0 END)
        )::UTINYINT AS mascara
 FROM estacoes e
 JOIN linhas l USING (estacao)
 JOIN sites s ON s.operadora = e.operadora AND s.lat = e.lat AND s.lon = e.lon
+LEFT JOIN mosaico_erb mo ON mo.estacao = e.estacao
 GROUP BY e.estacao, s.site_id;
+"""
+
+# uma linha por ERB com o que o Mosaico acrescenta (vazio nas ERBs que ele nao traz)
+ERBS_SQL = """
+CREATE TABLE erbs AS
+WITH ran AS (SELECT estacao, bool_or(infra = 'Ran Sharing') AS declarado FROM linhas GROUP BY estacao)
+SELECT m.estacao, m.site_id, e.operadora,
+       mo.estacao IS NOT NULL AS no_mosaico,
+       mo.altura_max, mo.altura_min, mo.azimutes, mo.potencia_max_w, mo.ganho_max,
+       mo.compartilhamento, mo.parceira,
+       coalesce(ran.declarado, false) OR coalesce(mo.ran_declarado, false) AS ran_declarado,
+       mo.parceira IS NOT NULL AS ran_licenciada_em_conjunto,
+       coalesce(ran.declarado, false) OR coalesce(mo.ran_declarado, false) OR mo.parceira IS NOT NULL AS ran_indicio,
+       mo.ultimo_licenciamento AS ultimo_licenciamento_mosaico
+FROM estacao_mascara m
+JOIN estacoes e USING (estacao)
+LEFT JOIN ran USING (estacao)
+LEFT JOIN mosaico_erb mo USING (estacao);
 """
 
 
@@ -268,12 +291,28 @@ def _dicts(con, sql):
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def _quality_report(con):
+def _quality_report(con, mosaico_linhas=0):
     def one(sql):
         return con.execute(sql).fetchone()[0]
 
+    mosaico_dados = {}
+    if mosaico_linhas:
+        mosaico_dados = {
+            "mosaico_linhas": mosaico_linhas,
+            "mosaico_erbs": one("SELECT count(*) FROM mosaico_erb"),
+            "erbs_com_dados_do_mosaico": one("SELECT count(*) FROM erbs WHERE no_mosaico"),
+            "erbs_so_no_mosaico": one(
+                "SELECT count(DISTINCT \"Número Estação\") FROM mosaico_novas"),
+            "erbs_so_na_base_aberta": one("SELECT count(*) FROM erbs WHERE NOT no_mosaico"),
+            "erbs_com_altura": one("SELECT count(*) FROM erbs WHERE altura_max IS NOT NULL"),
+            "erbs_infra_compartilhada": one("SELECT count(*) FROM erbs WHERE compartilhamento = 'sim'"),
+            "erbs_ran_licenciada_em_conjunto": one("SELECT count(*) FROM erbs WHERE ran_licenciada_em_conjunto"),
+        }
     return {
-        "linhas_brutas": one("SELECT count(*) FROM bruto"),
+        **mosaico_dados,
+        "erbs_ran_declarado": one("SELECT count(*) FROM erbs WHERE ran_declarado"),
+        "erbs_ran_indicio": one("SELECT count(*) FROM erbs WHERE ran_indicio"),
+        "linhas_brutas": one("SELECT count(*) FROM bruto_aberto"),
         "estacoes": one("SELECT count(DISTINCT estacao) FROM linhas"),
         "estacoes_com_mascara": one("SELECT count(*) FROM estacao_mascara"),
         "estacoes_sem_coordenada_valida": one(
@@ -323,13 +362,13 @@ def _validate(report, min_stations, max_missing):
         raise ValueError("validacao falhou: " + "; ".join(problems))
 
 
-def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
+def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01, usar_mosaico=True):
     raw, out = Path(raw), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     csv_path = (raw / "Estacoes_SMP.csv").as_posix().replace("'", "''")
     con.execute(
-        f"CREATE VIEW bruto AS SELECT * FROM read_csv('{csv_path}', "
+        f"CREATE VIEW bruto_aberto AS SELECT * FROM read_csv('{csv_path}', "
         "delim=';', header=true, quote='\"', all_varchar=true)")
     ibge_path = (raw / "municipios.json").as_posix().replace("'", "''")
     # sample_size=-1: o esquema e inferido lendo todos os municipios
@@ -338,15 +377,17 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
         "format='array', sample_size=-1)")
     _load_population(con, raw / "populacao.json")
 
+    mosaico_linhas = mosaico.carregar(con, raw / "mosaico" if usar_mosaico else None)
     con.execute(STATIONS_SQL)
     con.execute(MUNICIPIOS_SQL)
     con.execute(SITES_SQL)
     con.execute(_final_sites_sql())
     con.execute(EMISSOES_SQL)
     con.execute(ESTACAO_MASCARA_SQL)
+    con.execute(ERBS_SQL)
     _check_municipality(con, raw / "malha_conferencia.geojson")
 
-    report = _quality_report(con)
+    report = _quality_report(con, mosaico_linhas)
     manifest = raw / "manifest.json"
     if manifest.exists():
         report["fonte_anatel"] = json.loads(manifest.read_text()).get("anatel")
@@ -355,7 +396,7 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
     # grava em arquivo temporario para nao deixar saida pela metade
     for table, order in (("sites", "uf, codigo_ibge, operadora, lat, lon"), ("municipios", "codigo_ibge"),
                          ("emissoes", "site_id, geracao, tx_mhz, rx_mhz, largura_mhz"),
-                         ("estacao_mascara", "site_id, estacao")):
+                         ("estacao_mascara", "site_id, estacao"), ("erbs", "site_id, estacao")):
         partial = out / f"{table}.parquet.part"
         target = partial.as_posix().replace("'", "''")
         con.execute(f"COPY (SELECT * FROM {table} ORDER BY {order}) TO '{target}' "
@@ -368,4 +409,10 @@ def build(raw=RAW, out=OUT, min_stations=50_000, max_missing=0.01):
 
 
 if __name__ == "__main__":
-    print(json.dumps(build(), indent=2, ensure_ascii=False, default=str))
+    import sys
+
+    # --sem-mosaico: so o arquivo aberto, em data/processed_aberta (versao comparativa do mapa)
+    if "--sem-mosaico" in sys.argv:
+        print(json.dumps(build(out=OUT_ABERTA, usar_mosaico=False), indent=2, ensure_ascii=False, default=str))
+    else:
+        print(json.dumps(build(), indent=2, ensure_ascii=False, default=str))
